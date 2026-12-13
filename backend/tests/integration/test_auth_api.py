@@ -1,0 +1,111 @@
+"""API tests for the /auth endpoints, through real HTTP requests."""
+
+SIGNUP = {"name": "Ayse", "email": "ayse@uni.edu", "password": "secret123"}
+
+
+def signup_token(client) -> str:
+    return client.post("/auth/signup", json=SIGNUP).json()["access_token"]
+
+
+def auth_header(token: str) -> dict:
+    return {"Authorization": f"Bearer {token}"}
+
+
+# ---------------- POST /auth/signup ----------------
+
+
+def test_signup_valid_returns_201_and_token(client):
+    response = client.post("/auth/signup", json=SIGNUP)
+    assert response.status_code == 201
+    assert "access_token" in response.json()
+
+
+def test_signup_duplicate_email_returns_409(client):
+    client.post("/auth/signup", json=SIGNUP)
+    response = client.post("/auth/signup", json=SIGNUP)
+    assert response.status_code == 409
+
+
+def test_signup_weak_password_returns_400(client):
+    response = client.post("/auth/signup", json={**SIGNUP, "password": "abc"})
+    assert response.status_code == 400
+
+
+def test_signup_missing_fields_returns_422(client):
+    response = client.post("/auth/signup", json={"email": "ayse@uni.edu"})
+    assert response.status_code == 422
+
+
+def test_signup_invalid_email_returns_422(client):
+    response = client.post("/auth/signup", json={**SIGNUP, "email": "not-an-email"})
+    assert response.status_code == 422
+
+
+# ---------------- POST /auth/login ----------------
+
+
+def test_login_valid_returns_200(client):
+    client.post("/auth/signup", json=SIGNUP)
+    response = client.post(
+        "/auth/login", json={"email": SIGNUP["email"], "password": SIGNUP["password"]}
+    )
+    assert response.status_code == 200
+    assert response.json()["token_type"] == "bearer"
+
+
+def test_login_wrong_password_returns_401(client):
+    client.post("/auth/signup", json=SIGNUP)
+    response = client.post(
+        "/auth/login", json={"email": SIGNUP["email"], "password": "wrong123"}
+    )
+    assert response.status_code == 401
+
+
+def test_login_sixth_attempt_after_five_failures_returns_429(client):
+    client.post("/auth/signup", json=SIGNUP)
+    wrong = {"email": SIGNUP["email"], "password": "wrong123"}
+    for _ in range(5):
+        assert client.post("/auth/login", json=wrong).status_code == 401
+
+    response = client.post(
+        "/auth/login", json={"email": SIGNUP["email"], "password": SIGNUP["password"]}
+    )
+    assert response.status_code == 429
+
+
+# ---------------- GET / PATCH / DELETE /auth/me ----------------
+
+
+def test_me_with_token_returns_profile_without_phone(client):
+    token = signup_token(client)
+    response = client.get("/auth/me", headers=auth_header(token))
+    assert response.status_code == 200
+    body = response.json()
+    assert body["email"] == "ayse@uni.edu"
+    assert "phone" not in body
+    assert "password_hash" not in body
+
+
+def test_me_without_token_returns_401(client):
+    assert client.get("/auth/me").status_code == 401
+
+
+def test_me_with_invalid_token_returns_401(client):
+    assert client.get("/auth/me", headers=auth_header("garbage")).status_code == 401
+
+
+def test_update_profile_enables_sms(client):
+    token = signup_token(client)
+    response = client.patch(
+        "/auth/me",
+        headers=auth_header(token),
+        json={"phone": "+905551112233", "sms_opt_in": True},
+    )
+    assert response.status_code == 200
+    assert response.json()["sms_opt_in"] is True
+
+
+def test_delete_account_then_token_no_longer_works(client):
+    token = signup_token(client)
+    assert client.delete("/auth/me", headers=auth_header(token)).status_code == 204
+    assert client.get("/auth/me", headers=auth_header(token)).status_code == 401
