@@ -1,5 +1,7 @@
 """API tests for the /auth endpoints, through real HTTP requests."""
 
+import pytest
+
 SIGNUP = {"name": "Ayse", "email": "ayse@uni.edu", "password": "secret123"}
 
 
@@ -109,3 +111,17 @@ def test_delete_account_then_token_no_longer_works(client):
     token = signup_token(client)
     assert client.delete("/auth/me", headers=auth_header(token)).status_code == 204
     assert client.get("/auth/me", headers=auth_header(token)).status_code == 401
+
+
+# ---------------- Known defects ----------------
+
+@pytest.mark.xfail(reason="BUG-01: signup returns 500 when the email is login-locked", strict=True)
+def test_signup_after_five_failed_logins_for_that_email_returns_201(client):
+    # Someone tries to log in 5 times with an email that has no account yet...
+    wrong = {"email": SIGNUP["email"], "password": "wrong123"}
+    for _ in range(5):
+        client.post("/auth/login", json=wrong)
+    # ...then the real owner signs up. Expected 201, actual: 500 (LoginLocked
+    # is raised by the auto-login inside signup and never caught).
+    response = client.post("/auth/signup", json=SIGNUP)
+    assert response.status_code == 201
