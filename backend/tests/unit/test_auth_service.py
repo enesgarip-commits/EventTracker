@@ -1,0 +1,114 @@
+"""Unit tests for AuthService (FR-1, FR-2, FR-3, NFR-3)."""
+
+from unittest.mock import MagicMock
+
+import pytest
+
+from app.models import User
+SECRET = "test-secret-key-that-is-at-least-32-bytes"
+
+from app.security import PasswordHasher, RateLimiter, TokenService
+from app.services.auth_service import (
+    AuthError,
+    AuthService,
+    EmailAlreadyExists,
+    InvalidCredentials,
+    LoginLocked,
+    WeakPassword,
+)
+
+
+@pytest.fixture
+def service(db):
+    return AuthService(db, PasswordHasher(), TokenService(SECRET), RateLimiter(db))
+
+
+# ---------------- register ----------------
+
+
+def test_register_creates_user_with_hashed_password(service, db):
+    user = service.register("Ayse", "Ayse@Uni.edu ", "secret123")
+
+    assert user.id is not None
+    assert user.email == "ayse@uni.edu"  # normalised
+    assert user.password_hash != "secret123"
+    assert db.query(User).count() == 1
+
+
+def test_register_rejects_duplicate_email(service):
+    service.register("Ayse", "ayse@uni.edu", "secret123")
+    with pytest.raises(EmailAlreadyExists):
+        service.register("Other", "AYSE@uni.edu", "secret456")
+
+
+@pytest.mark.parametrize(
+    "password",
+    ["short1", "onlyletters", "12345678", ""],
+    ids=["too-short", "no-digit", "no-letter", "empty"],
+)
+def test_register_rejects_weak_passwords(service, password):
+    with pytest.raises(WeakPassword):
+        service.register("Ayse", "ayse@uni.edu", password)
+
+
+# ---------------- authenticate ----------------
+
+
+def test_authenticate_returns_token_for_valid_credentials(service):
+    user = service.register("Ayse", "ayse@uni.edu", "secret123")
+    token = service.authenticate("ayse@uni.edu", "secret123")
+    assert TokenService(SECRET).decode(token) == user.id
+
+
+def test_authenticate_rejects_wrong_password(service):
+    service.register("Ayse", "ayse@uni.edu", "secret123")
+    with pytest.raises(InvalidCredentials):
+        service.authenticate("ayse@uni.edu", "wrong123")
+
+
+def test_authenticate_rejects_unknown_email(service):
+    with pytest.raises(InvalidCredentials):
+        service.authenticate("nobody@uni.edu", "secret123")
+
+
+def test_login_locked_after_five_failures_even_with_right_password(service):
+    service.register("Ayse", "ayse@uni.edu", "secret123")
+    for _ in range(5):
+        with pytest.raises(InvalidCredentials):
+            service.authenticate("ayse@uni.edu", "wrong123")
+
+    with pytest.raises(LoginLocked):
+        service.authenticate("ayse@uni.edu", "secret123")
+
+
+def test_successful_login_resets_failure_counter(db):
+    # Mocking: replace the RateLimiter with a fake to check the interaction
+    limiter = MagicMock(spec=RateLimiter)
+    limiter.is_blocked.return_value = False
+    service = AuthService(db, PasswordHasher(), TokenService(SECRET), limiter)
+    service.register("Ayse", "ayse@uni.edu", "secret123")
+
+    service.authenticate("ayse@uni.edu", "secret123")
+
+    limiter.reset.assert_called_once_with("login:ayse@uni.edu")
+    limiter.register_failure.assert_not_called()
+
+
+# ---------------- profile ----------------
+
+
+def test_sms_opt_out_removes_phone_number(service):
+    user = service.register("Ayse", "ayse@uni.edu", "secret123")
+    service.update_profile(user, None, "+905551112233", True)
+    assert user.phone == "+905551112233"
+
+    service.update_profile(user, None, None, False)
+
+    assert user.sms_opt_in is False
+    assert user.phone is None  # FR-3: stored only while opted in
+
+
+def test_sms_opt_in_requires_phone(service):
+    user = service.register("Ayse", "ayse@uni.edu", "secret123")
+    with pytest.raises(AuthError):
+        service.update_profile(user, None, None, True)

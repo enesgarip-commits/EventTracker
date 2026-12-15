@@ -14,3 +14,29 @@ This application provides a single, reliable platform where organizers can creat
 - Berkin Özcan
 - Enes Garip
 - Begüm Aynacı
+
+## Project Structure
+```
+backend/     FastAPI + SQLAlchemy (Python 3.11+)
+  app/         application code (models, security, services, routers)
+  tests/       unit/ and integration/ tests (pytest)
+frontend/    React 18 + Vite (coming soon)
+docs/        D1–D4 documents and diagrams
+```
+
+## Running the Backend
+```bash
+cd backend
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env             # then edit JWT_SECRET
+uvicorn app.main:app --reload
+```
+Open http://127.0.0.1:8000/docs to try the API.
+
+## Running the Tests
+```bash
+cd backend
+pytest --cov=app --cov-report=term-missing
+```
