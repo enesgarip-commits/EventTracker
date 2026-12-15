@@ -107,15 +107,40 @@ def test_update_profile_enables_sms(client):
     assert response.json()["sms_opt_in"] is True
 
 
+def test_update_profile_without_token_returns_401(client):
+    assert client.patch("/auth/me", json={"name": "Mehmet"}).status_code == 401
+
+
+def test_update_profile_sms_without_phone_returns_400_and_keeps_sms_off(client):
+    headers = auth_header(signup_token(client))
+    response = client.patch("/auth/me", headers=headers, json={"sms_opt_in": True})
+    assert response.status_code == 400
+    assert client.get("/auth/me", headers=headers).json()["sms_opt_in"] is False
+
+
+def test_update_profile_name_too_long_returns_422_and_keeps_name(client):
+    headers = auth_header(signup_token(client))
+    response = client.patch("/auth/me", headers=headers, json={"name": "x" * 101})
+    assert response.status_code == 422
+    assert client.get("/auth/me", headers=headers).json()["name"] == SIGNUP["name"]
+
+
 def test_delete_account_then_token_no_longer_works(client):
     token = signup_token(client)
     assert client.delete("/auth/me", headers=auth_header(token)).status_code == 204
     assert client.get("/auth/me", headers=auth_header(token)).status_code == 401
 
 
+def test_delete_account_without_token_returns_401(client):
+    assert client.delete("/auth/me").status_code == 401
+
+
 # ---------------- Known defects ----------------
 
-@pytest.mark.xfail(reason="BUG-01: signup returns 500 when the email is login-locked", strict=True)
+
+@pytest.mark.xfail(
+    reason="BUG-01: signup returns 500 when the email is login-locked", strict=True
+)
 def test_signup_after_five_failed_logins_for_that_email_returns_201(client):
     # Someone tries to log in 5 times with an email that has no account yet...
     wrong = {"email": SIGNUP["email"], "password": "wrong123"}
@@ -125,3 +150,12 @@ def test_signup_after_five_failed_logins_for_that_email_returns_201(client):
     # is raised by the auto-login inside signup and never caught).
     response = client.post("/auth/signup", json=SIGNUP)
     assert response.status_code == 201
+
+
+@pytest.mark.xfail(
+    reason="BUG-04: signup returns 500 for passwords over 72 bytes", strict=True
+)
+def test_signup_password_over_72_bytes_returns_400(client):
+    # bcrypt 5 raises ValueError past 72 bytes; nothing rejects it earlier.
+    response = client.post("/auth/signup", json={**SIGNUP, "password": "a1" * 50})
+    assert response.status_code == 400
