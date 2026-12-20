@@ -7,7 +7,14 @@ FastAPI validates every request against these classes and answers
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from app.models import Membership, Role
 
@@ -50,6 +57,21 @@ class GroupIn(BaseModel):
     name: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
     ]
+
+
+class JoinIn(BaseModel):
+    """FR-7: join with a passcode or an invite token, never both."""
+
+    passcode: (
+        Annotated[str, StringConstraints(strip_whitespace=True, to_upper=True)] | None
+    ) = None
+    invite_token: str | None = None
+
+    @model_validator(mode="after")
+    def exactly_one_code(self) -> "JoinIn":
+        if (self.passcode is None) == (self.invite_token is None):
+            raise ValueError("Send either a passcode or an invite token")
+        return self
 
 
 class GroupOut(BaseModel):

@@ -1,15 +1,21 @@
-"""Unit tests for GroupService (FR-5, FR-6)."""
+"""Unit tests for GroupService (FR-5 to FR-7)."""
 
 import pytest
 
-from app.models import PASSCODE_ALPHABET, PASSCODE_LENGTH, Role, User
+from app.models import PASSCODE_ALPHABET, PASSCODE_LENGTH, Membership, Role, User
+from app.security import RateLimiter
 from app.services import group_service
-from app.services.group_service import GroupNotFound, GroupService
+from app.services.group_service import (
+    GroupNotFound,
+    GroupService,
+    JoinCodeNotFound,
+    JoinLocked,
+)
 
 
 @pytest.fixture
 def service(db):
-    return GroupService(db)
+    return GroupService(db, RateLimiter(db))
 
 
 def make_user(db, email: str) -> User:
@@ -100,3 +106,72 @@ def test_get_for_raises_for_non_member(service, ayse, mehmet):
 def test_get_for_raises_for_missing_group(service, ayse):
     with pytest.raises(GroupNotFound):
         service.get_for(ayse, 999)
+
+
+# ---------------- join (FR-7) ----------------
+
+
+def test_join_by_passcode_adds_member(service, ayse, mehmet):
+    group = service.create(ayse, "Chess Club").group
+
+    membership = service.join(mehmet, passcode=group.passcode)
+
+    assert membership.role == Role.MEMBER
+    assert [m.group.id for m in service.list_for(mehmet)] == [group.id]
+
+
+def test_join_by_invite_token_adds_member(service, ayse, mehmet):
+    group = service.create(ayse, "Chess Club").group
+
+    membership = service.join(mehmet, invite_token=group.invite_token)
+
+    assert membership.group.id == group.id
+    assert membership.role == Role.MEMBER
+
+
+def test_join_with_unknown_code_raises(service, mehmet):
+    with pytest.raises(JoinCodeNotFound):
+        service.join(mehmet, passcode="ZZZZZZ")
+    with pytest.raises(JoinCodeNotFound):
+        service.join(mehmet, invite_token="nope")
+
+
+def test_join_twice_keeps_one_membership(service, db, ayse, mehmet):
+    group = service.create(ayse, "Chess Club").group
+
+    first = service.join(mehmet, passcode=group.passcode)
+    second = service.join(mehmet, passcode=group.passcode)
+
+    assert second.id == first.id
+    assert db.query(Membership).filter_by(user_id=mehmet.id).count() == 1
+
+
+def test_organizer_joining_own_group_stays_organizer(service, ayse):
+    group = service.create(ayse, "Chess Club").group
+
+    assert service.join(ayse, passcode=group.passcode).role == Role.ORGANIZER
+
+
+def test_five_wrong_codes_lock_joining(service, ayse, mehmet):
+    group = service.create(ayse, "Chess Club").group
+    for _ in range(5):
+        with pytest.raises(JoinCodeNotFound):
+            service.join(mehmet, passcode="ZZZZZZ")
+
+    with pytest.raises(JoinLocked):
+        service.join(mehmet, passcode=group.passcode)
+    assert service.join(ayse, passcode=group.passcode).role == Role.ORGANIZER
+
+
+def test_successful_join_clears_earlier_failures(service, ayse, mehmet):
+    group = service.create(ayse, "Chess Club").group
+    for _ in range(4):
+        with pytest.raises(JoinCodeNotFound):
+            service.join(mehmet, passcode="ZZZZZZ")
+    service.join(mehmet, passcode=group.passcode)
+
+    for _ in range(4):
+        with pytest.raises(JoinCodeNotFound):
+            service.join(mehmet, passcode="ZZZZZZ")
+
+    assert service.join(mehmet, passcode=group.passcode).role == Role.MEMBER
