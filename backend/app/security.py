@@ -1,7 +1,7 @@
 """Security building blocks from SDD CD-2: PasswordHasher, TokenService, RateLimiter."""
 
 from collections.abc import Callable
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import bcrypt
 import jwt
@@ -38,7 +38,7 @@ class TokenService:
         self._ttl = ttl
 
     def create(self, user_id: int, now: datetime | None = None) -> str:
-        now = now or datetime.now(timezone.utc)
+        now = now or datetime.now(UTC)
         payload = {"sub": str(user_id), "iat": now, "exp": now + self._ttl}
         return jwt.encode(payload, self._secret_key, algorithm=self.ALGORITHM)
 
