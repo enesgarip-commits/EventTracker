@@ -13,6 +13,31 @@ export function setStoredToken(token) {
   }
 }
 
+function formatErrorDetail(detail) {
+  if (typeof detail === 'string') {
+    return detail;
+  }
+  if (Array.isArray(detail)) {
+    const parts = detail
+      .map((item) => {
+        if (typeof item === 'string') {
+          return item;
+        }
+        const loc = Array.isArray(item?.loc)
+          ? item.loc.filter((seg) => !['body', 'query', 'path'].includes(seg))
+          : [];
+        const field = loc.length > 0 ? loc.join('.') : '';
+        const msg = item?.msg || 'Invalid value';
+        return field ? `${field}: ${msg}` : msg;
+      })
+      .filter(Boolean);
+    if (parts.length > 0) {
+      return parts.join('; ');
+    }
+  }
+  return 'Invalid request';
+}
+
 async function request(path, options = {}) {
   const token = getStoredToken();
   const headers = {
@@ -34,11 +59,12 @@ async function request(path, options = {}) {
 
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    const message =
-      data?.detail || `Request failed with status ${response.status}`;
-    const error = new Error(
-      typeof message === 'string' ? message : 'Invalid request'
-    );
+    const message = data?.detail
+      ? formatErrorDetail(data.detail)
+      : response.status >= 500
+        ? 'Cannot reach the backend server. Make sure FastAPI is running on port 8000.'
+        : `Request failed with status ${response.status}`;
+    const error = new Error(message);
     error.status = response.status;
     throw error;
   }

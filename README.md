@@ -20,7 +20,7 @@ This application provides a single, reliable platform where organizers can creat
 backend/     FastAPI + SQLAlchemy (Python 3.11+)
   app/         application code (models, security, services, routers)
   tests/       unit/ and integration/ tests (pytest)
-frontend/    React 18 + Vite (coming soon)
+frontend/    React 18 + Vite
 docs/        D1–D4 documents and diagrams
 ```
 
@@ -34,6 +34,15 @@ cp .env.example .env             # then edit JWT_SECRET
 uvicorn app.main:app --reload
 ```
 Open http://127.0.0.1:8000/docs to try the API.
+
+## Running the Frontend
+Requires Node.js 20+ and the backend running on port `8000` (Vite proxies `/api` to `http://127.0.0.1:8000`).
+```bash
+cd frontend
+npm install
+npm run dev
+```
+On Windows PowerShell with script execution restricted, use `npm.cmd` instead of `npm`.
 
 ## Running the Tests
 ```bash

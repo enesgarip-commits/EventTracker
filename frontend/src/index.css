@@ -20,13 +20,22 @@ body {
   min-height: 100vh;
 }
 
-/* Landing page: just a "log in" button and blue "sign up" text underneath */
+/* Landing page: app name, "log in" button, and blue "sign up" text underneath */
 .landing-page {
   min-height: 100vh;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 24px;
   padding: 24px;
+}
+
+.landing-title {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
 .landing-actions {
