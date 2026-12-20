@@ -1,7 +1,5 @@
 """API tests for the /auth endpoints, through real HTTP requests."""
 
-import pytest
-
 SIGNUP = {"name": "Ayse", "email": "ayse@uni.edu", "password": "secret123"}
 
 
@@ -138,24 +136,27 @@ def test_delete_account_without_token_returns_401(client):
 # ---------------- Known defects ----------------
 
 
-@pytest.mark.xfail(
-    reason="BUG-01: signup returns 500 when the email is login-locked", strict=True
-)
 def test_signup_after_five_failed_logins_for_that_email_returns_201(client):
-    # Someone tries to log in 5 times with an email that has no account yet...
+    # BUG-01: someone tries to log in 5 times with an email that has no account yet...
     wrong = {"email": SIGNUP["email"], "password": "wrong123"}
     for _ in range(5):
         client.post("/auth/login", json=wrong)
-    # ...then the real owner signs up. Expected 201, actual: 500 (LoginLocked
-    # is raised by the auto-login inside signup and never caught).
+    # ...then the real owner signs up and gets a working token.
     response = client.post("/auth/signup", json=SIGNUP)
     assert response.status_code == 201
+    token = response.json()["access_token"]
+    me = client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert me.status_code == 200
 
 
-@pytest.mark.xfail(
-    reason="BUG-04: signup returns 500 for passwords over 72 bytes", strict=True
-)
 def test_signup_password_over_72_bytes_returns_400(client):
-    # bcrypt 5 raises ValueError past 72 bytes; nothing rejects it earlier.
+    # BUG-04: bcrypt raises ValueError past 72 bytes, so the policy rejects it first.
     response = client.post("/auth/signup", json={**SIGNUP, "password": "a1" * 50})
     assert response.status_code == 400
+    assert "at most 72 characters" in response.json()["detail"]
+
+
+def test_login_with_password_over_72_bytes_returns_401(client):
+    client.post("/auth/signup", json=SIGNUP)
+    response = client.post("/auth/login", json={"email": SIGNUP["email"], "password": "a1" * 50})
+    assert response.status_code == 401

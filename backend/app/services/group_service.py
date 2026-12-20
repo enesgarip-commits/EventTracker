@@ -1,0 +1,190 @@
+"""GroupService: create, join, read and manage groups (SDD CD-2; FR-5 to FR-9)."""
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import Group, Membership, Role, User, new_invite_token, new_passcode
+from app.security import RateLimiter
+
+
+class GroupNotFound(Exception):
+    pass
+
+
+class JoinCodeNotFound(Exception):
+    pass
+
+
+class JoinLocked(Exception):
+    pass
+
+
+class NotOrganizer(Exception):
+    pass
+
+
+class LastOrganizer(Exception):
+    pass
+
+
+class MemberNotFound(Exception):
+    pass
+
+
+class AccountDeletionBlocked(Exception):
+    pass
+
+
+class GroupService:
+    def __init__(self, db: Session, limiter: RateLimiter):
+        self._db = db
+        self._limiter = limiter
+
+    def create(self, user: User, name: str) -> Membership:
+        """FR-5: the creator becomes the group's organizer."""
+        group = Group(name=name, passcode=self._unused_passcode())
+        membership = Membership(user=user, group=group, role=Role.ORGANIZER)
+        self._db.add(membership)
+        self._db.commit()
+        return membership
+
+    def join(
+        self, user: User, *, passcode: str | None = None, invite_token: str | None = None
+    ) -> Membership:
+        """FR-7: 5 wrong codes in 15 minutes lock joining for this user.
+
+        Joining a group the user is already in returns the existing membership.
+        """
+        key = f"join:{user.id}"
+        if self._limiter.is_blocked(key):
+            raise JoinLocked("Too many wrong passcodes. Try again in 15 minutes.")
+
+        if passcode is not None:
+            group = self._db.scalar(select(Group).where(Group.passcode == passcode))
+            missing = "Passcode not found"
+        else:
+            group = self._db.scalar(select(Group).where(Group.invite_token == invite_token))
+            missing = "Invite link not found"
+        if group is None:
+            self._limiter.register_failure(key)
+            raise JoinCodeNotFound(missing)
+
+        membership = self._find_membership(user.id, group.id)
+        if membership is None:
+            membership = Membership(user=user, group=group, role=Role.MEMBER)
+            self._db.add(membership)
+            self._db.commit()
+        self._limiter.reset(key)
+        return membership
+
+    def list_for(self, user: User) -> list[Membership]:
+        return list(
+            self._db.scalars(
+                select(Membership)
+                .where(Membership.user_id == user.id)
+                .order_by(Membership.group_id)
+            )
+        )
+
+    def get_for(self, user: User, group_id: int) -> Membership:
+        membership = self._find_membership(user.id, group_id)
+        if membership is None:
+            raise GroupNotFound("Group not found")
+        return membership
+
+    def regenerate_passcode(self, user: User, group_id: int) -> Membership:
+        """FR-8: overwriting both codes makes the old ones stop working at once."""
+        membership = self._require_organizer(user, group_id)
+        membership.group.passcode = self._unused_passcode()
+        membership.group.invite_token = new_invite_token()
+        self._db.commit()
+        return membership
+
+    def list_members(self, user: User, group_id: int) -> list[Membership]:
+        self._require_organizer(user, group_id)
+        return list(
+            self._db.scalars(
+                select(Membership)
+                .where(Membership.group_id == group_id)
+                .order_by(Membership.joined_at, Membership.id)
+            )
+        )
+
+    def set_role(
+        self, user: User, group_id: int, target_user_id: int, role: Role
+    ) -> Membership:
+        self._require_organizer(user, group_id)
+        target = self._find_membership(target_user_id, group_id)
+        if target is None:
+            raise MemberNotFound("Member not found")
+        if role == Role.MEMBER:
+            self.ensure_other_organizer(target)
+        target.role = role
+        self._db.commit()
+        return target
+
+    def ensure_other_organizer(self, membership: Membership) -> None:
+        """FR-9: a group always keeps at least one organizer."""
+        if membership.role != Role.ORGANIZER:
+            return
+        other = self._db.scalar(
+            select(Membership.id).where(
+                Membership.group_id == membership.group_id,
+                Membership.role == Role.ORGANIZER,
+                Membership.id != membership.id,
+            )
+        )
+        if other is None:
+            raise LastOrganizer("A group must keep at least one organizer")
+
+    def release_account(self, user: User) -> None:
+        """FR-4, FR-9: prepare the user's groups for the account's deletion.
+
+        Refuses while the user is the only organizer of a group with other
+        members, and then changes nothing. Otherwise deletes every group the
+        user is the only member of. Does not commit: the caller deletes the
+        account in the same transaction.
+        """
+        solo_groups, blocked = [], []
+        for membership in self.list_for(user):
+            other_member = self._db.scalar(
+                select(Membership.id).where(
+                    Membership.group_id == membership.group_id,
+                    Membership.id != membership.id,
+                )
+            )
+            if other_member is None:
+                solo_groups.append(membership.group)
+                continue
+            try:
+                self.ensure_other_organizer(membership)
+            except LastOrganizer:
+                blocked.append(membership.group.name)
+        if blocked:
+            raise AccountDeletionBlocked(
+                f"You are the only organizer of: {', '.join(blocked)}. "
+                "Make another member an organizer first."
+            )
+        for group in solo_groups:
+            self._db.delete(group)
+
+    def _require_organizer(self, user: User, group_id: int) -> Membership:
+        membership = self.get_for(user, group_id)
+        if membership.role != Role.ORGANIZER:
+            raise NotOrganizer("Only organizers can do this")
+        return membership
+
+    def _find_membership(self, user_id: int, group_id: int) -> Membership | None:
+        return self._db.scalar(
+            select(Membership).where(
+                Membership.user_id == user_id, Membership.group_id == group_id
+            )
+        )
+
+    def _unused_passcode(self) -> str:
+        """FR-6: every group has its own passcode."""
+        while True:
+            passcode = new_passcode()
+            taken = self._db.scalar(select(Group.id).where(Group.passcode == passcode))
+            if taken is None:
+                return passcode
