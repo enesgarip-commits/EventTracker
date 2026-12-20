@@ -5,15 +5,25 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.dependencies import current_user, get_group_service
 from app.models import User
-from app.schemas import GroupIn, GroupOut, JoinIn
+from app.schemas import GroupIn, GroupOut, JoinIn, MemberOut, RoleIn
 from app.services.group_service import (
     GroupNotFound,
     GroupService,
     JoinCodeNotFound,
     JoinLocked,
+    LastOrganizer,
+    MemberNotFound,
+    NotOrganizer,
 )
 
 router = APIRouter(prefix="/groups", tags=["groups"])
+
+MANAGE_ERRORS = {
+    GroupNotFound: status.HTTP_404_NOT_FOUND,
+    MemberNotFound: status.HTTP_404_NOT_FOUND,
+    NotOrganizer: status.HTTP_403_FORBIDDEN,
+    LastOrganizer: status.HTTP_409_CONFLICT,
+}
 
 
 @router.post("", response_model=GroupOut, status_code=status.HTTP_201_CREATED)
@@ -61,3 +71,42 @@ def get_group(
     except GroupNotFound as exc:
         # Non-members get the same answer as for a missing group.
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+
+
+@router.post("/{group_id}/passcode", response_model=GroupOut)
+def regenerate_passcode(
+    group_id: int,
+    user: User = Depends(current_user),
+    groups: GroupService = Depends(get_group_service),
+) -> GroupOut:
+    try:
+        return GroupOut.from_membership(groups.regenerate_passcode(user, group_id))
+    except tuple(MANAGE_ERRORS) as exc:
+        raise HTTPException(MANAGE_ERRORS[type(exc)], str(exc)) from exc
+
+
+@router.get("/{group_id}/members", response_model=list[MemberOut])
+def list_members(
+    group_id: int,
+    user: User = Depends(current_user),
+    groups: GroupService = Depends(get_group_service),
+) -> list[MemberOut]:
+    try:
+        return [MemberOut.from_membership(m) for m in groups.list_members(user, group_id)]
+    except tuple(MANAGE_ERRORS) as exc:
+        raise HTTPException(MANAGE_ERRORS[type(exc)], str(exc)) from exc
+
+
+@router.patch("/{group_id}/members/{user_id}", response_model=MemberOut)
+def set_member_role(
+    group_id: int,
+    user_id: int,
+    body: RoleIn,
+    user: User = Depends(current_user),
+    groups: GroupService = Depends(get_group_service),
+) -> MemberOut:
+    try:
+        membership = groups.set_role(user, group_id, user_id, body.role)
+    except tuple(MANAGE_ERRORS) as exc:
+        raise HTTPException(MANAGE_ERRORS[type(exc)], str(exc)) from exc
+    return MemberOut.from_membership(membership)

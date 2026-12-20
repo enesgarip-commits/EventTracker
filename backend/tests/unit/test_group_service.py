@@ -10,6 +10,9 @@ from app.services.group_service import (
     GroupService,
     JoinCodeNotFound,
     JoinLocked,
+    LastOrganizer,
+    MemberNotFound,
+    NotOrganizer,
 )
 
 
@@ -175,3 +178,65 @@ def test_successful_join_clears_earlier_failures(service, ayse, mehmet):
             service.join(mehmet, passcode="ZZZZZZ")
 
     assert service.join(mehmet, passcode=group.passcode).role == Role.MEMBER
+
+
+# ---------------- managing a group (FR-8, FR-9) ----------------
+
+
+@pytest.fixture
+def chess(service, ayse, mehmet):
+    """Ayse organizes the group; Mehmet is a plain member."""
+    group = service.create(ayse, "Chess Club").group
+    service.join(mehmet, passcode=group.passcode)
+    return group
+
+
+def test_ensure_other_organizer_raises_for_sole_organizer(service, ayse, chess):
+    with pytest.raises(LastOrganizer):
+        service.ensure_other_organizer(service.get_for(ayse, chess.id))
+
+
+def test_ensure_other_organizer_passes_with_two_organizers(service, ayse, mehmet, chess):
+    service.set_role(ayse, chess.id, mehmet.id, Role.ORGANIZER)
+
+    service.ensure_other_organizer(service.get_for(ayse, chess.id))
+
+
+def test_ensure_other_organizer_passes_for_plain_member(service, mehmet, chess):
+    service.ensure_other_organizer(service.get_for(mehmet, chess.id))
+
+
+def test_regenerate_passcode_keeps_members(service, ayse, mehmet, chess):
+    old = (chess.passcode, chess.invite_token)
+
+    service.regenerate_passcode(ayse, chess.id)
+
+    assert (chess.passcode, chess.invite_token) != old
+    assert service.get_for(mehmet, chess.id).role == Role.MEMBER
+
+
+def test_manage_operations_reject_plain_member(service, mehmet, chess):
+    with pytest.raises(NotOrganizer):
+        service.regenerate_passcode(mehmet, chess.id)
+    with pytest.raises(NotOrganizer):
+        service.list_members(mehmet, chess.id)
+    with pytest.raises(NotOrganizer):
+        service.set_role(mehmet, chess.id, mehmet.id, Role.ORGANIZER)
+
+
+def test_manage_operations_hide_group_from_outsider(service, db, chess):
+    outsider = make_user(db, "zeynep@uni.edu")
+
+    with pytest.raises(GroupNotFound):
+        service.list_members(outsider, chess.id)
+
+
+def test_set_role_raises_for_non_member_target(service, db, ayse, chess):
+    outsider = make_user(db, "zeynep@uni.edu")
+
+    with pytest.raises(MemberNotFound):
+        service.set_role(ayse, chess.id, outsider.id, Role.ORGANIZER)
+
+
+def test_list_members_in_join_order(service, ayse, mehmet, chess):
+    assert [m.user_id for m in service.list_members(ayse, chess.id)] == [ayse.id, mehmet.id]

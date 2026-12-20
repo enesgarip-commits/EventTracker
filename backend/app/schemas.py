@@ -95,3 +95,25 @@ class GroupOut(BaseModel):
             passcode=group.passcode if organizer else None,
             invite_token=group.invite_token if organizer else None,
         )
+
+
+class MemberOut(BaseModel):
+    """A group member as organizers see them; no email or phone (NFR-4)."""
+
+    user_id: int
+    name: str
+    role: Role
+    joined_at: datetime
+
+    @classmethod
+    def from_membership(cls, membership: Membership) -> "MemberOut":
+        return cls(
+            user_id=membership.user_id,
+            name=membership.user.name,
+            role=membership.role,
+            joined_at=membership.joined_at,
+        )
+
+
+class RoleIn(BaseModel):
+    role: Role
