@@ -31,6 +31,10 @@ class MemberNotFound(Exception):
     pass
 
 
+class AccountDeletionBlocked(Exception):
+    pass
+
+
 class GroupService:
     def __init__(self, db: Session, limiter: RateLimiter):
         self._db = db
@@ -132,6 +136,37 @@ class GroupService:
         )
         if other is None:
             raise LastOrganizer("A group must keep at least one organizer")
+
+    def release_account(self, user: User) -> None:
+        """FR-4, FR-9: prepare the user's groups for the account's deletion.
+
+        Refuses while the user is the only organizer of a group with other
+        members, and then changes nothing. Otherwise deletes every group the
+        user is the only member of. Does not commit: the caller deletes the
+        account in the same transaction.
+        """
+        solo_groups, blocked = [], []
+        for membership in self.list_for(user):
+            other_member = self._db.scalar(
+                select(Membership.id).where(
+                    Membership.group_id == membership.group_id,
+                    Membership.id != membership.id,
+                )
+            )
+            if other_member is None:
+                solo_groups.append(membership.group)
+                continue
+            try:
+                self.ensure_other_organizer(membership)
+            except LastOrganizer:
+                blocked.append(membership.group.name)
+        if blocked:
+            raise AccountDeletionBlocked(
+                f"You are the only organizer of: {', '.join(blocked)}. "
+                "Make another member an organizer first."
+            )
+        for group in solo_groups:
+            self._db.delete(group)
 
     def _require_organizer(self, user: User, group_id: int) -> Membership:
         membership = self.get_for(user, group_id)
