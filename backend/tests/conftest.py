@@ -6,8 +6,10 @@ in-memory SQLite database, created and thrown away automatically.
 
 import os
 
-# Must be set before the app is imported, so no .db file is created.
+# Must be set before the app is imported, so no .db file is created
+# and settings validation passes.
 os.environ["DATABASE_URL"] = "sqlite://"
+os.environ["JWT_SECRET"] = "test-only-secret-that-is-at-least-32-characters"
 
 import pytest
 from fastapi.testclient import TestClient
