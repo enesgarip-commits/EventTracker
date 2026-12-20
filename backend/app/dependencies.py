@@ -42,8 +42,11 @@ def get_auth_service(
     return AuthService(db, PasswordHasher(), tokens, limiter)
 
 
-def get_group_service(db: Session = Depends(get_db)) -> GroupService:
-    return GroupService(db)
+def get_group_service(
+    db: Session = Depends(get_db),
+    limiter: RateLimiter = Depends(get_rate_limiter),
+) -> GroupService:
+    return GroupService(db, limiter)
 
 
 def current_user(

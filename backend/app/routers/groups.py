@@ -5,8 +5,13 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.dependencies import current_user, get_group_service
 from app.models import User
-from app.schemas import GroupIn, GroupOut
-from app.services.group_service import GroupNotFound, GroupService
+from app.schemas import GroupIn, GroupOut, JoinIn
+from app.services.group_service import (
+    GroupNotFound,
+    GroupService,
+    JoinCodeNotFound,
+    JoinLocked,
+)
 
 router = APIRouter(prefix="/groups", tags=["groups"])
 
@@ -18,6 +23,23 @@ def create_group(
     groups: GroupService = Depends(get_group_service),
 ) -> GroupOut:
     return GroupOut.from_membership(groups.create(user, body.name))
+
+
+@router.post("/join", response_model=GroupOut)
+def join_group(
+    body: JoinIn,
+    user: User = Depends(current_user),
+    groups: GroupService = Depends(get_group_service),
+) -> GroupOut:
+    try:
+        membership = groups.join(
+            user, passcode=body.passcode, invite_token=body.invite_token
+        )
+    except JoinCodeNotFound as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    except JoinLocked as exc:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, str(exc)) from exc
+    return GroupOut.from_membership(membership)
 
 
 @router.get("", response_model=list[GroupOut])
