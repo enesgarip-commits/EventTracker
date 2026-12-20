@@ -36,6 +36,27 @@ uvicorn app.main:app --reload
 ```
 Open http://127.0.0.1:8000/docs to try the API.
 
+## Demo Data
+Fill the database with demo users, groups and events (run from `backend/`):
+```bash
+python -m app.seed            # adds demo data to an empty database
+python -m app.seed --reset    # deletes ALL data first, then adds demo data
+```
+It prints the demo accounts (password `Demo1234`) and the group passcodes (`CHESS1`, `CS1010`). Event times are relative to today, so there are always upcoming events: one of each status (on time, delayed, moved, canceled), one that already ended, and a weekly lecture with 8 occurrences.
+
+## Database Backups
+Back up `eventtracker.db` once a day during testing (run from `backend/`):
+```bash
+python -m app.backup
+```
+This writes `backups/eventtracker-YYYY-MM-DD.db` and keeps the newest 7 copies. It is safe to run while the server is running. To run it every day automatically:
+- **Windows** (Command Prompt, from `backend\`):
+  `schtasks /create /tn "EventTracker backup" /sc daily /st 23:00 /tr "cmd /c cd /d %CD% && .venv\Scripts\python -m app.backup"`
+- **macOS / Linux** (`crontab -e`, replace the path):
+  `0 23 * * * cd /path/to/EventTracker/backend && .venv/bin/python -m app.backup`
+
+To restore a backup, stop the server, copy the backup over `backend/eventtracker.db`, and start the server again.
+
 ## Running the Tests
 ```bash
 cd backend
