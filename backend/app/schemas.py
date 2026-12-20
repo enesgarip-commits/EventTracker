@@ -5,8 +5,11 @@ FastAPI validates every request against these classes and answers
 """
 
 from datetime import datetime
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
+
+from app.models import Membership, Role
 
 
 class SignupIn(BaseModel):
@@ -41,3 +44,32 @@ class UserOut(BaseModel):
     created_at: datetime
     # The phone number is never returned to other users (NFR-4); the
     # owner sees only whether SMS is on.
+
+
+class GroupIn(BaseModel):
+    name: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+    ]
+
+
+class GroupOut(BaseModel):
+    id: int
+    name: str
+    created_at: datetime
+    role: Role
+    passcode: str | None
+    invite_token: str | None
+
+    @classmethod
+    def from_membership(cls, membership: Membership) -> "GroupOut":
+        """FR-6: only organizers see the passcode and invite token."""
+        group = membership.group
+        organizer = membership.role == Role.ORGANIZER
+        return cls(
+            id=group.id,
+            name=group.name,
+            created_at=group.created_at,
+            role=membership.role,
+            passcode=group.passcode if organizer else None,
+            invite_token=group.invite_token if organizer else None,
+        )
