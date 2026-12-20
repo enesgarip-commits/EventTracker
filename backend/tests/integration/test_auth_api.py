@@ -1,7 +1,5 @@
 """API tests for the /auth endpoints, through real HTTP requests."""
 
-import pytest
-
 SIGNUP = {"name": "Ayse", "email": "ayse@uni.edu", "password": "secret123"}
 
 
