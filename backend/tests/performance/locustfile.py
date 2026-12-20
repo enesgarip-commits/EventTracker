@@ -9,8 +9,10 @@ Success criteria (from SRS NFR-1 / NFR-2):
   * error rate < 1 %
   * with 50 concurrent virtual users
 
-How to run (from backend/):
+How to run (from backend/), see also README "Running for a demo or load test":
+  0. Delete eventtracker.db so the run starts from an empty database.
   1. uvicorn app.main:app --port 8000
+     One process, without --reload or --workers (issue #45 has the numbers).
   2. locust -f tests/performance/locustfile.py --host http://127.0.0.1:8000
      -> open http://localhost:8089, set 50 users, spawn rate 5, Start
   Headless with an HTML report and CSV files:
