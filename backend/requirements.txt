@@ -3,7 +3,7 @@ uvicorn[standard]>=0.29
 sqlalchemy>=2.0
 pydantic[email]>=2.6
 pydantic-settings>=2.2
-pyjwt>=2.8
+pyjwt>=2.15.1
 bcrypt>=4.1
 
 # Testing (Assignment 4)
