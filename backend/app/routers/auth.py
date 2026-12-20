@@ -21,13 +21,12 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 @router.post("/signup", response_model=TokenOut, status_code=status.HTTP_201_CREATED)
 def signup(body: SignupIn, auth: AuthService = Depends(get_auth_service)) -> TokenOut:
     try:
-        auth.register(body.name, body.email, body.password)
+        user = auth.register(body.name, body.email, body.password)
     except EmailAlreadyExists as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     except WeakPassword as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
-    # Log the new user straight in.
-    return TokenOut(access_token=auth.authenticate(body.email, body.password))
+    return TokenOut(access_token=auth.issue_token(user))
 
 
 @router.post("/login", response_model=TokenOut)
