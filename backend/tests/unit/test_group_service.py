@@ -2,10 +2,11 @@
 
 import pytest
 
-from app.models import PASSCODE_ALPHABET, PASSCODE_LENGTH, Membership, Role, User
+from app.models import PASSCODE_ALPHABET, PASSCODE_LENGTH, Group, Membership, Role, User
 from app.security import RateLimiter
 from app.services import group_service
 from app.services.group_service import (
+    AccountDeletionBlocked,
     GroupNotFound,
     GroupService,
     JoinCodeNotFound,
@@ -240,3 +241,14 @@ def test_set_role_raises_for_non_member_target(service, db, ayse, chess):
 
 def test_list_members_in_join_order(service, ayse, mehmet, chess):
     assert [m.user_id for m in service.list_members(ayse, chess.id)] == [ayse.id, mehmet.id]
+
+
+def test_release_account_refused_changes_nothing(service, db, ayse, chess):
+    solo = service.create(ayse, "Hiking").group
+
+    with pytest.raises(AccountDeletionBlocked):
+        service.release_account(ayse)
+    db.commit()
+
+    assert db.get(Group, solo.id) is not None
+    assert [m.group.name for m in service.list_for(ayse)] == ["Chess Club", "Hiking"]

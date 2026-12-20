@@ -3,7 +3,7 @@ it translates HTTP <-> AuthService calls and service errors -> status codes."""
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
-from app.dependencies import current_user, get_auth_service
+from app.dependencies import current_user, get_auth_service, get_group_service
 from app.models import User
 from app.schemas import LoginIn, ProfileIn, SignupIn, TokenOut, UserOut
 from app.services.auth_service import (
@@ -14,6 +14,7 @@ from app.services.auth_service import (
     LoginLocked,
     WeakPassword,
 )
+from app.services.group_service import AccountDeletionBlocked, GroupService
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -60,7 +61,13 @@ def update_profile(
 
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
 def delete_account(
-    user: User = Depends(current_user), auth: AuthService = Depends(get_auth_service)
+    user: User = Depends(current_user),
+    auth: AuthService = Depends(get_auth_service),
+    groups: GroupService = Depends(get_group_service),
 ) -> Response:
+    try:
+        groups.release_account(user)
+    except AccountDeletionBlocked as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     auth.delete_account(user)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

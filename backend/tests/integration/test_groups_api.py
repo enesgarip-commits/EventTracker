@@ -374,3 +374,54 @@ def test_setting_same_role_twice_is_a_no_op(client, ayse, mehmet, chess):
 
     assert first.status_code == second.status_code == 200
     assert second.json()["role"] == "ORGANIZER"
+
+
+# ---------------- DELETE /auth/me and group organizers (FR-4, FR-9) ----------------
+
+
+def test_sole_organizer_of_shared_group_cannot_delete_account(client, ayse, mehmet, chess):
+    response = client.delete("/auth/me", headers=ayse)
+
+    assert response.status_code == 409
+    assert "Chess Club" in response.json()["detail"]
+    assert client.get("/auth/me", headers=ayse).status_code == 200
+    assert client.get(f"/groups/{chess['id']}", headers=mehmet).status_code == 200
+
+
+def test_only_member_deletes_account_and_group(client, ayse):
+    created = create_group(client, ayse)
+
+    assert client.delete("/auth/me", headers=ayse).status_code == 204
+
+    zeynep = signup(client, "zeynep@uni.edu")
+    assert join(client, zeynep, passcode=created["passcode"]).status_code == 404
+
+
+def test_organizer_with_second_organizer_deletes_account(client, ayse, mehmet, chess):
+    set_role(client, ayse, chess["id"], user_id(client, mehmet), "ORGANIZER")
+
+    assert client.delete("/auth/me", headers=ayse).status_code == 204
+
+    group = client.get(f"/groups/{chess['id']}", headers=mehmet)
+    assert group.status_code == 200
+    assert group.json()["passcode"] == chess["passcode"]
+
+
+def test_plain_member_deletes_account(client, ayse, mehmet, chess):
+    assert client.delete("/auth/me", headers=mehmet).status_code == 204
+
+    group = client.get(f"/groups/{chess['id']}", headers=ayse)
+    assert group.status_code == 200
+    assert group.json()["passcode"] == chess["passcode"]
+    members = client.get(f"/groups/{chess['id']}/members", headers=ayse).json()
+    assert [m["role"] for m in members] == ["ORGANIZER"]
+
+
+def test_refused_deletion_keeps_solo_group(client, ayse, chess):
+    solo = create_group(client, ayse, "Hiking")
+
+    assert client.delete("/auth/me", headers=ayse).status_code == 409
+
+    zeynep = signup(client, "zeynep@uni.edu")
+    assert join(client, zeynep, passcode=solo["passcode"]).status_code == 200
+    assert client.get(f"/groups/{solo['id']}", headers=ayse).status_code == 200
