@@ -55,10 +55,12 @@ def test_create_group_rejects_blank_name(client, ayse, name):
         ("post", "/groups/1/passcode"),
         ("get", "/groups/1/members"),
         ("patch", "/groups/1/members/1"),
+        ("patch", "/groups/1/membership"),
+        ("delete", "/groups/1/membership"),
     ],
 )
 def test_group_endpoints_require_token(client, method, path):
-    body = {"name": "Chess Club", "passcode": "ABCDEF", "role": "MEMBER"}
+    body = {"name": "Chess Club", "passcode": "ABCDEF", "role": "MEMBER", "muted": True}
     response = client.request(method.upper(), path, json=body)
     assert response.status_code == 401
 
@@ -425,3 +427,110 @@ def test_refused_deletion_keeps_solo_group(client, ayse, chess):
     zeynep = signup(client, "zeynep@uni.edu")
     assert join(client, zeynep, passcode=solo["passcode"]).status_code == 200
     assert client.get(f"/groups/{solo['id']}", headers=ayse).status_code == 200
+
+
+# ---------------- PATCH /groups/{id}/membership (mute) ----------------
+
+
+def mute(client, headers: dict, group_id: int, muted: bool = True):
+    return client.patch(
+        f"/groups/{group_id}/membership", json={"muted": muted}, headers=headers
+    )
+
+
+def test_new_membership_is_not_muted(client, ayse, chess):
+    assert client.get(f"/groups/{chess['id']}", headers=ayse).json()["muted"] is False
+
+
+def test_member_mutes_and_unmutes_group(client, mehmet, chess):
+    muted = mute(client, mehmet, chess["id"])
+    assert muted.status_code == 200
+    assert muted.json()["muted"] is True
+    assert client.get(f"/groups/{chess['id']}", headers=mehmet).json()["muted"] is True
+
+    unmuted = mute(client, mehmet, chess["id"], muted=False)
+    assert unmuted.json()["muted"] is False
+
+
+def test_muting_is_per_member(client, ayse, mehmet, chess):
+    mute(client, mehmet, chess["id"])
+
+    assert client.get(f"/groups/{chess['id']}", headers=ayse).json()["muted"] is False
+
+
+def test_muted_member_still_sees_group(client, mehmet, chess):
+    mute(client, mehmet, chess["id"])
+
+    groups = client.get("/groups", headers=mehmet).json()
+    assert [g["id"] for g in groups] == [chess["id"]]
+
+
+def test_non_member_cannot_mute(client, chess):
+    zeynep = signup(client, "zeynep@uni.edu")
+
+    assert mute(client, zeynep, chess["id"]).status_code == 404
+
+
+def test_mute_requires_muted_flag(client, mehmet, chess):
+    response = client.patch(
+        f"/groups/{chess['id']}/membership", json={}, headers=mehmet
+    )
+    assert response.status_code == 422
+
+
+# ---------------- DELETE /groups/{id}/membership (leave) ----------------
+
+
+def leave(client, headers: dict, group_id: int):
+    return client.delete(f"/groups/{group_id}/membership", headers=headers)
+
+
+def test_member_leaves_group(client, ayse, mehmet, chess):
+    assert leave(client, mehmet, chess["id"]).status_code == 204
+
+    assert client.get("/groups", headers=mehmet).json() == []
+    assert client.get(f"/groups/{chess['id']}", headers=mehmet).status_code == 404
+    members = client.get(f"/groups/{chess['id']}/members", headers=ayse).json()
+    assert [m["role"] for m in members] == ["ORGANIZER"]
+
+
+def test_member_can_rejoin_after_leaving(client, mehmet, chess):
+    leave(client, mehmet, chess["id"])
+
+    assert join(client, mehmet, passcode=chess["passcode"]).status_code == 200
+
+
+def test_last_organizer_cannot_leave_shared_group(client, ayse, mehmet, chess):
+    response = leave(client, ayse, chess["id"])
+
+    assert response.status_code == 409
+    assert client.get(f"/groups/{chess['id']}", headers=ayse).status_code == 200
+
+
+def test_organizer_leaves_after_handing_over_role(client, db, ayse, mehmet, chess):
+    mehmet_id = db.query(User).filter_by(email="mehmet@uni.edu").one().id
+    client.patch(
+        f"/groups/{chess['id']}/members/{mehmet_id}",
+        json={"role": "ORGANIZER"},
+        headers=ayse,
+    )
+
+    assert leave(client, ayse, chess["id"]).status_code == 204
+    assert client.get(f"/groups/{chess['id']}", headers=mehmet).json()["role"] == (
+        "ORGANIZER"
+    )
+
+
+def test_only_member_leaving_deletes_group(client, ayse):
+    solo = create_group(client, ayse, "Hiking")
+
+    assert leave(client, ayse, solo["id"]).status_code == 204
+
+    zeynep = signup(client, "zeynep@uni.edu")
+    assert join(client, zeynep, passcode=solo["passcode"]).status_code == 404
+
+
+def test_non_member_cannot_leave(client, chess):
+    zeynep = signup(client, "zeynep@uni.edu")
+
+    assert leave(client, zeynep, chess["id"]).status_code == 404

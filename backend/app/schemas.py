@@ -79,6 +79,7 @@ class GroupOut(BaseModel):
     name: str
     created_at: datetime
     role: Role
+    muted: bool
     passcode: str | None
     invite_token: str | None
 
@@ -92,6 +93,7 @@ class GroupOut(BaseModel):
             name=group.name,
             created_at=group.created_at,
             role=membership.role,
+            muted=membership.muted,
             passcode=group.passcode if organizer else None,
             invite_token=group.invite_token if organizer else None,
         )
@@ -117,3 +119,9 @@ class MemberOut(BaseModel):
 
 class RoleIn(BaseModel):
     role: Role
+
+
+class MembershipIn(BaseModel):
+    """FR-10: mute or unmute alerts from one group."""
+
+    muted: bool

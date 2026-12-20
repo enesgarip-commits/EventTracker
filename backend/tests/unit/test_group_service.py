@@ -1,4 +1,4 @@
-"""Unit tests for GroupService (FR-5 to FR-7)."""
+"""Unit tests for GroupService (FR-5 to FR-10)."""
 
 import pytest
 
@@ -252,3 +252,60 @@ def test_release_account_refused_changes_nothing(service, db, ayse, chess):
 
     assert db.get(Group, solo.id) is not None
     assert [m.group.name for m in service.list_for(ayse)] == ["Chess Club", "Hiking"]
+
+
+# ---------------- mute and leave (FR-10) ----------------
+
+
+def test_set_muted_mutes_and_unmutes(service, mehmet, chess):
+    assert service.set_muted(mehmet, chess.id, True).muted is True
+    assert chess.alert_recipients() == [chess.organizers()[0]]
+
+    assert service.set_muted(mehmet, chess.id, False).muted is False
+    assert mehmet in chess.alert_recipients()
+
+
+def test_set_muted_for_non_member_raises(service, db, chess):
+    zeynep = make_user(db, "zeynep@uni.edu")
+
+    with pytest.raises(GroupNotFound):
+        service.set_muted(zeynep, chess.id, True)
+
+
+def test_leave_removes_membership(service, db, mehmet, chess):
+    service.leave(mehmet, chess.id)
+
+    assert service.list_for(mehmet) == []
+    assert db.get(Group, chess.id) is not None
+
+
+def test_last_organizer_cannot_leave(service, ayse, chess):
+    with pytest.raises(LastOrganizer):
+        service.leave(ayse, chess.id)
+
+    assert service.get_for(ayse, chess.id).role == Role.ORGANIZER
+
+
+def test_organizer_can_leave_when_another_organizer_exists(service, ayse, mehmet, chess):
+    service.set_role(ayse, chess.id, mehmet.id, Role.ORGANIZER)
+
+    service.leave(ayse, chess.id)
+
+    assert service.list_for(ayse) == []
+    assert service.get_for(mehmet, chess.id).role == Role.ORGANIZER
+
+
+def test_only_member_leaving_deletes_group(service, db, ayse):
+    group = service.create(ayse, "Hiking").group
+
+    service.leave(ayse, group.id)
+
+    assert db.get(Group, group.id) is None
+    assert db.query(Membership).count() == 0
+
+
+def test_leave_for_non_member_raises(service, db, chess):
+    zeynep = make_user(db, "zeynep@uni.edu")
+
+    with pytest.raises(GroupNotFound):
+        service.leave(zeynep, chess.id)
