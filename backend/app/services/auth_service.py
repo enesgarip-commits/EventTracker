@@ -31,6 +31,7 @@ class LoginLocked(AuthError):
 
 class AuthService:
     MIN_PASSWORD_LENGTH = 8  # NFR-3
+    MAX_PASSWORD_BYTES = 72  # bcrypt rejects longer passwords
 
     def __init__(
         self,
@@ -76,6 +77,9 @@ class AuthService:
             raise InvalidCredentials("Wrong email or password")
 
         self._limiter.reset(key)
+        return self.issue_token(user)
+
+    def issue_token(self, user: User) -> str:
         return self._tokens.create(user.id)
 
     # ---- profile & account ---------------------------------------------
@@ -111,8 +115,12 @@ class AuthService:
 
     @classmethod
     def _check_password_policy(cls, password: str) -> None:
-        """NFR-3: 8+ characters with at least one letter and one number."""
+        """NFR-3: 8 to 72 bytes with at least one letter and one number."""
         if len(password) < cls.MIN_PASSWORD_LENGTH:
             raise WeakPassword("Password must be at least 8 characters")
+        if len(password.encode("utf-8")) > cls.MAX_PASSWORD_BYTES:
+            raise WeakPassword(
+                "Password must be at most 72 characters (fewer with letters like ç, ğ, ş)"
+            )
         if not re.search(r"[A-Za-z]", password) or not re.search(r"\d", password):
             raise WeakPassword("Password must contain a letter and a number")
