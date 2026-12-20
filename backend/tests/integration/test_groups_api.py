@@ -52,10 +52,13 @@ def test_create_group_rejects_blank_name(client, ayse, name):
         ("get", "/groups"),
         ("get", "/groups/1"),
         ("post", "/groups/join"),
+        ("post", "/groups/1/passcode"),
+        ("get", "/groups/1/members"),
+        ("patch", "/groups/1/members/1"),
     ],
 )
 def test_group_endpoints_require_token(client, method, path):
-    body = {"name": "Chess Club", "passcode": "ABCDEF"}
+    body = {"name": "Chess Club", "passcode": "ABCDEF", "role": "MEMBER"}
     response = client.request(method.upper(), path, json=body)
     assert response.status_code == 401
 
@@ -239,3 +242,135 @@ def test_organizer_joining_own_group_stays_organizer(client, ayse):
 def test_join_needs_exactly_one_code(client, mehmet, body):
     response = client.post("/groups/join", json=body, headers=mehmet)
     assert response.status_code == 422
+
+
+# ---------------- managing a group (FR-8, FR-9) ----------------
+
+
+def user_id(client, headers: dict) -> int:
+    return client.get("/auth/me", headers=headers).json()["id"]
+
+
+def set_role(client, headers: dict, group_id: int, target_id: int, role: str):
+    return client.patch(
+        f"/groups/{group_id}/members/{target_id}", json={"role": role}, headers=headers
+    )
+
+
+@pytest.fixture
+def chess(client, ayse, mehmet) -> dict:
+    """Ayse organizes Chess Club; Mehmet is a plain member."""
+    created = create_group(client, ayse)
+    join(client, mehmet, passcode=created["passcode"])
+    return created
+
+
+def test_regenerate_replaces_passcode_and_invite_token(client, ayse, mehmet, chess):
+    response = client.post(f"/groups/{chess['id']}/passcode", headers=ayse)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["passcode"] != chess["passcode"]
+    assert body["invite_token"] != chess["invite_token"]
+    assert len(body["passcode"]) == 6
+
+    zeynep = signup(client, "zeynep@uni.edu")
+    assert join(client, zeynep, passcode=chess["passcode"]).status_code == 404
+    assert join(client, zeynep, invite_token=chess["invite_token"]).status_code == 404
+    assert join(client, zeynep, passcode=body["passcode"]).status_code == 200
+    assert client.get(f"/groups/{chess['id']}", headers=mehmet).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("post", "/groups/{id}/passcode"),
+        ("get", "/groups/{id}/members"),
+        ("patch", "/groups/{id}/members/1"),
+    ],
+    ids=["passcode", "members", "set_role"],
+)
+def test_member_gets_403_and_non_member_404(client, mehmet, chess, method, path):
+    url = path.format(id=chess["id"])
+    zeynep = signup(client, "zeynep@uni.edu")
+    body = {"role": "ORGANIZER"}
+
+    member = client.request(method.upper(), url, json=body, headers=mehmet)
+    outsider = client.request(method.upper(), url, json=body, headers=zeynep)
+
+    assert member.status_code == 403
+    assert member.json() == {"detail": "Only organizers can do this"}
+    assert outsider.status_code == 404
+    assert outsider.json() == {"detail": "Group not found"}
+
+
+def test_members_list_shows_names_and_roles_without_email(client, ayse, chess):
+    response = client.get(f"/groups/{chess['id']}/members", headers=ayse)
+
+    assert response.status_code == 200
+    members = response.json()
+    assert [(m["name"], m["role"]) for m in members] == [
+        ("User", "ORGANIZER"),
+        ("User", "MEMBER"),
+    ]
+    assert set(members[0]) == {"user_id", "name", "role", "joined_at"}
+
+
+def test_promoted_member_sees_passcode(client, ayse, mehmet, chess):
+    response = set_role(client, ayse, chess["id"], user_id(client, mehmet), "ORGANIZER")
+
+    assert response.status_code == 200
+    assert response.json()["role"] == "ORGANIZER"
+    group = client.get(f"/groups/{chess['id']}", headers=mehmet).json()
+    assert group["passcode"] == chess["passcode"]
+
+
+def test_organizer_can_be_demoted_when_another_remains(client, ayse, mehmet, chess):
+    set_role(client, ayse, chess["id"], user_id(client, mehmet), "ORGANIZER")
+
+    response = set_role(client, mehmet, chess["id"], user_id(client, ayse), "MEMBER")
+
+    assert response.status_code == 200
+    assert response.json()["role"] == "MEMBER"
+    assert client.get(f"/groups/{chess['id']}", headers=ayse).json()["passcode"] is None
+
+
+def test_last_organizer_cannot_demote_themselves(client, ayse, chess):
+    response = set_role(client, ayse, chess["id"], user_id(client, ayse), "MEMBER")
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "A group must keep at least one organizer"}
+    assert client.get(f"/groups/{chess['id']}", headers=ayse).json()["role"] == "ORGANIZER"
+
+
+def test_second_to_last_demotion_leaves_one_organizer(client, ayse, mehmet, chess):
+    set_role(client, ayse, chess["id"], user_id(client, mehmet), "ORGANIZER")
+    assert set_role(client, ayse, chess["id"], user_id(client, ayse), "MEMBER").status_code == 200
+
+    response = set_role(client, mehmet, chess["id"], user_id(client, mehmet), "MEMBER")
+
+    assert response.status_code == 409
+
+
+def test_set_role_for_unknown_member_gets_404(client, ayse, chess):
+    zeynep = signup(client, "zeynep@uni.edu")
+
+    response = set_role(client, ayse, chess["id"], user_id(client, zeynep), "ORGANIZER")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Member not found"}
+
+
+def test_set_role_rejects_invalid_role(client, ayse, mehmet, chess):
+    response = set_role(client, ayse, chess["id"], user_id(client, mehmet), "ADMIN")
+    assert response.status_code == 422
+
+
+def test_setting_same_role_twice_is_a_no_op(client, ayse, mehmet, chess):
+    target = user_id(client, mehmet)
+
+    first = set_role(client, ayse, chess["id"], target, "ORGANIZER")
+    second = set_role(client, ayse, chess["id"], target, "ORGANIZER")
+
+    assert first.status_code == second.status_code == 200
+    assert second.json()["role"] == "ORGANIZER"

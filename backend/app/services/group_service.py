@@ -1,9 +1,9 @@
-"""GroupService: create, join and read the caller's groups (SDD CD-2; FR-5 to FR-7)."""
+"""GroupService: create, join, read and manage groups (SDD CD-2; FR-5 to FR-9)."""
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Group, Membership, Role, User, new_passcode
+from app.models import Group, Membership, Role, User, new_invite_token, new_passcode
 from app.security import RateLimiter
 
 
@@ -16,6 +16,18 @@ class JoinCodeNotFound(Exception):
 
 
 class JoinLocked(Exception):
+    pass
+
+
+class NotOrganizer(Exception):
+    pass
+
+
+class LastOrganizer(Exception):
+    pass
+
+
+class MemberNotFound(Exception):
     pass
 
 
@@ -53,7 +65,7 @@ class GroupService:
             self._limiter.register_failure(key)
             raise JoinCodeNotFound(missing)
 
-        membership = self._find_membership(user, group.id)
+        membership = self._find_membership(user.id, group.id)
         if membership is None:
             membership = Membership(user=user, group=group, role=Role.MEMBER)
             self._db.add(membership)
@@ -71,15 +83,66 @@ class GroupService:
         )
 
     def get_for(self, user: User, group_id: int) -> Membership:
-        membership = self._find_membership(user, group_id)
+        membership = self._find_membership(user.id, group_id)
         if membership is None:
             raise GroupNotFound("Group not found")
         return membership
 
-    def _find_membership(self, user: User, group_id: int) -> Membership | None:
+    def regenerate_passcode(self, user: User, group_id: int) -> Membership:
+        """FR-8: overwriting both codes makes the old ones stop working at once."""
+        membership = self._require_organizer(user, group_id)
+        membership.group.passcode = self._unused_passcode()
+        membership.group.invite_token = new_invite_token()
+        self._db.commit()
+        return membership
+
+    def list_members(self, user: User, group_id: int) -> list[Membership]:
+        self._require_organizer(user, group_id)
+        return list(
+            self._db.scalars(
+                select(Membership)
+                .where(Membership.group_id == group_id)
+                .order_by(Membership.joined_at, Membership.id)
+            )
+        )
+
+    def set_role(
+        self, user: User, group_id: int, target_user_id: int, role: Role
+    ) -> Membership:
+        self._require_organizer(user, group_id)
+        target = self._find_membership(target_user_id, group_id)
+        if target is None:
+            raise MemberNotFound("Member not found")
+        if role == Role.MEMBER:
+            self.ensure_other_organizer(target)
+        target.role = role
+        self._db.commit()
+        return target
+
+    def ensure_other_organizer(self, membership: Membership) -> None:
+        """FR-9: a group always keeps at least one organizer."""
+        if membership.role != Role.ORGANIZER:
+            return
+        other = self._db.scalar(
+            select(Membership.id).where(
+                Membership.group_id == membership.group_id,
+                Membership.role == Role.ORGANIZER,
+                Membership.id != membership.id,
+            )
+        )
+        if other is None:
+            raise LastOrganizer("A group must keep at least one organizer")
+
+    def _require_organizer(self, user: User, group_id: int) -> Membership:
+        membership = self.get_for(user, group_id)
+        if membership.role != Role.ORGANIZER:
+            raise NotOrganizer("Only organizers can do this")
+        return membership
+
+    def _find_membership(self, user_id: int, group_id: int) -> Membership | None:
         return self._db.scalar(
             select(Membership).where(
-                Membership.user_id == user.id, Membership.group_id == group_id
+                Membership.user_id == user_id, Membership.group_id == group_id
             )
         )
 
