@@ -1,12 +1,12 @@
 """Unit tests for PasswordHasher, TokenService and RateLimiter."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
-SECRET = "test-secret-key-that-is-at-least-32-bytes"
-
 from app.security import InvalidToken, PasswordHasher, RateLimiter, TokenService
+
+SECRET = "test-secret-key-that-is-at-least-32-bytes"
 
 
 # ---------------- PasswordHasher ----------------
@@ -41,7 +41,7 @@ def test_token_round_trip_returns_user_id():
 def test_expired_token_is_rejected():
     # Arrange: a token issued 8 days ago with a 7-day lifetime
     tokens = TokenService(SECRET, ttl=timedelta(days=7))
-    issued = datetime.now(timezone.utc) - timedelta(days=8)
+    issued = datetime.now(UTC) - timedelta(days=8)
     token = tokens.create(1, now=issued)
     # Act + Assert
     with pytest.raises(InvalidToken):

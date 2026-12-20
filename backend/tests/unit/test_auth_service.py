@@ -5,8 +5,6 @@ from unittest.mock import MagicMock
 import pytest
 
 from app.models import User
-SECRET = "test-secret-key-that-is-at-least-32-bytes"
-
 from app.security import PasswordHasher, RateLimiter, TokenService
 from app.services.auth_service import (
     AuthError,
@@ -16,6 +14,8 @@ from app.services.auth_service import (
     LoginLocked,
     WeakPassword,
 )
+
+SECRET = "test-secret-key-that-is-at-least-32-bytes"
 
 
 @pytest.fixture
