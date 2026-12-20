@@ -138,18 +138,17 @@ def test_delete_account_without_token_returns_401(client):
 # ---------------- Known defects ----------------
 
 
-@pytest.mark.xfail(
-    reason="BUG-01: signup returns 500 when the email is login-locked", strict=True
-)
 def test_signup_after_five_failed_logins_for_that_email_returns_201(client):
-    # Someone tries to log in 5 times with an email that has no account yet...
+    # BUG-01: someone tries to log in 5 times with an email that has no account yet...
     wrong = {"email": SIGNUP["email"], "password": "wrong123"}
     for _ in range(5):
         client.post("/auth/login", json=wrong)
-    # ...then the real owner signs up. Expected 201, actual: 500 (LoginLocked
-    # is raised by the auto-login inside signup and never caught).
+    # ...then the real owner signs up and gets a working token.
     response = client.post("/auth/signup", json=SIGNUP)
     assert response.status_code == 201
+    token = response.json()["access_token"]
+    me = client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert me.status_code == 200
 
 
 @pytest.mark.xfail(

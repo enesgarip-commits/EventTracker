@@ -76,6 +76,9 @@ class AuthService:
             raise InvalidCredentials("Wrong email or password")
 
         self._limiter.reset(key)
+        return self.issue_token(user)
+
+    def issue_token(self, user: User) -> str:
         return self._tokens.create(user.id)
 
     # ---- profile & account ---------------------------------------------
