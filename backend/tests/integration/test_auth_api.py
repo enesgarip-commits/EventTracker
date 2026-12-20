@@ -152,10 +152,14 @@ def test_signup_after_five_failed_logins_for_that_email_returns_201(client):
     assert response.status_code == 201
 
 
-@pytest.mark.xfail(
-    reason="BUG-04: signup returns 500 for passwords over 72 bytes", strict=True
-)
 def test_signup_password_over_72_bytes_returns_400(client):
-    # bcrypt 5 raises ValueError past 72 bytes; nothing rejects it earlier.
+    # BUG-04: bcrypt raises ValueError past 72 bytes, so the policy rejects it first.
     response = client.post("/auth/signup", json={**SIGNUP, "password": "a1" * 50})
     assert response.status_code == 400
+    assert "at most 72 characters" in response.json()["detail"]
+
+
+def test_login_with_password_over_72_bytes_returns_401(client):
+    client.post("/auth/signup", json=SIGNUP)
+    response = client.post("/auth/login", json={"email": SIGNUP["email"], "password": "a1" * 50})
+    assert response.status_code == 401

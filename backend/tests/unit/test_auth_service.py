@@ -43,12 +43,17 @@ def test_register_rejects_duplicate_email(service):
 
 @pytest.mark.parametrize(
     "password",
-    ["short1", "onlyletters", "12345678", ""],
-    ids=["too-short", "no-digit", "no-letter", "empty"],
+    ["short1", "onlyletters", "12345678", "", "a1" * 37, "ş1" * 25],
+    ids=["too-short", "no-digit", "no-letter", "empty", "73-bytes", "75-bytes-in-50-chars"],
 )
 def test_register_rejects_weak_passwords(service, password):
     with pytest.raises(WeakPassword):
         service.register("Ayse", "ayse@uni.edu", password)
+
+
+def test_register_accepts_a_password_of_exactly_72_bytes(service):
+    user = service.register("Ayse", "ayse@uni.edu", "a1" * 36)
+    assert user.id is not None
 
 
 # ---------------- authenticate ----------------
