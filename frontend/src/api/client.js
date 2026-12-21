@@ -89,3 +89,22 @@ export function signupRequest(name, email, password) {
 export function getMeRequest() {
   return request('/auth/me');
 }
+
+export function listGroupsRequest() {
+  return request('/groups');
+}
+
+export function createGroupRequest(name) {
+  return request('/groups', {
+    method: 'POST',
+    body: JSON.stringify({ name }),
+  });
+}
+
+export function joinGroupRequest({ passcode, inviteToken }) {
+  const body = passcode ? { passcode } : { invite_token: inviteToken };
+  return request('/groups/join', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}

@@ -212,3 +212,156 @@ body {
 .events-empty {
   color: #374151;
 }
+
+/* App header with navigation */
+.app-header {
+  margin-bottom: 16px;
+}
+
+.app-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.app-nav-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #4b5563;
+  font-weight: 500;
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+
+.app-nav-link:hover,
+.app-nav-link:focus-visible {
+  color: #111827;
+}
+
+.app-nav-link.active {
+  color: #1d4ed8;
+  border-bottom-color: #1d4ed8;
+}
+
+/* Cards, sections and forms on app pages */
+.card {
+  margin-bottom: 16px;
+  padding: 16px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background-color: #ffffff;
+}
+
+.card-title,
+.section-title {
+  margin: 0 0 12px;
+  font-size: 1.15rem;
+}
+
+.section-title {
+  margin-top: 24px;
+}
+
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.inline-field {
+  flex: 1 1 200px;
+}
+
+.passcode-input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.form-success {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background-color: #f0fdf4;
+  color: #166534;
+  font-size: 0.95rem;
+}
+
+.form-success p {
+  margin: 0 0 8px;
+}
+
+/* Group list */
+.group-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.group-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.role-badge {
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.role-organizer {
+  background-color: #dbeafe;
+  color: #1e40af;
+}
+
+.role-member {
+  background-color: #f3f4f6;
+  color: #374151;
+}
+
+.group-codes {
+  margin-top: 10px;
+}
+
+.group-codes summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: #1d4ed8;
+  cursor: pointer;
+}
+
+/* Copyable passcode / invite link */
+.copy-field {
+  margin-top: 8px;
+}
+
+.copy-label {
+  display: block;
+  font-size: 0.85rem;
+  color: #4b5563;
+}
+
+.copy-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.copy-value {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background-color: #f9fafb;
+  border: 1px solid #e5e7eb;
+  overflow-wrap: anywhere;
+  color: #111827;
+}
