@@ -1,0 +1,114 @@
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+
+function validatePassword(password) {
+  if (password.length < 8) {
+    return 'Password must be at least 8 characters.';
+  }
+  if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+    return 'Password must include at least one letter and one number.';
+  }
+  return '';
+}
+
+export default function SignupPage() {
+  const { signup } = useAuth();
+  const navigate = useNavigate();
+
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setError('');
+
+    const passwordError = validatePassword(password);
+    if (passwordError) {
+      setError(passwordError);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await signup(name.trim(), email.trim(), password);
+      navigate('/events', { replace: true });
+    } catch (err) {
+      setError(err.message || 'Unable to sign up.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <main className="auth-page">
+      <section className="auth-card" aria-labelledby="signup-heading">
+        <h1 id="signup-heading" className="auth-title">
+          Sign up
+        </h1>
+
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+
+        <form onSubmit={handleSubmit} className="auth-form">
+          <label className="field">
+            <span>Name</span>
+            <input
+              type="text"
+              required
+              maxLength={100}
+              autoComplete="name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Your name"
+            />
+          </label>
+
+          <label className="field">
+            <span>Email</span>
+            <input
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@university.edu"
+            />
+          </label>
+
+          <label className="field">
+            <span>Password</span>
+            <input
+              type="password"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="8+ chars, a letter and a number"
+            />
+          </label>
+
+          <button type="submit" className="btn-primary" disabled={submitting}>
+            {submitting ? 'Creating account…' : 'sign up'}
+          </button>
+        </form>
+
+        <div className="auth-footer">
+          <Link to="/login" className="text-link">
+            log in
+          </Link>
+          <Link to="/" className="muted-link">
+            Back
+          </Link>
+        </div>
+      </section>
+    </main>
+  );
+}
