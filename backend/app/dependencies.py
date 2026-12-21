@@ -15,6 +15,7 @@ from app.database import get_db
 from app.models import User
 from app.security import InvalidToken, PasswordHasher, RateLimiter, TokenService
 from app.services.auth_service import AuthService
+from app.services.event_service import EventService
 from app.services.group_service import GroupService
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -47,6 +48,10 @@ def get_group_service(
     limiter: RateLimiter = Depends(get_rate_limiter),
 ) -> GroupService:
     return GroupService(db, limiter)
+
+
+def get_event_service(db: Session = Depends(get_db)) -> EventService:
+    return EventService(db)
 
 
 def current_user(

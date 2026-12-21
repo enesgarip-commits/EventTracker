@@ -1,0 +1,337 @@
+"""API tests for the events endpoints, through real HTTP requests."""
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from app.models import Membership, User
+
+
+def signup(client, email: str, name: str = "User") -> dict:
+    body = {"name": name, "email": email, "password": "secret123"}
+    token = client.post("/auth/signup", json=body).json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def ayse(client):
+    return signup(client, "ayse@uni.edu", "Ayse")
+
+
+@pytest.fixture
+def mehmet(client):
+    return signup(client, "mehmet@uni.edu", "Mehmet")
+
+
+@pytest.fixture
+def chess(client, ayse, mehmet) -> dict:
+    """Ayse organizes Chess Club; Mehmet is a plain member."""
+    group = client.post("/groups", json={"name": "Chess Club"}, headers=ayse).json()
+    client.post("/groups/join", json={"passcode": group["passcode"]}, headers=mehmet)
+    return group
+
+
+def iso(hours_from_now: float) -> str:
+    when = datetime.now(UTC) + timedelta(hours=hours_from_now)
+    return when.replace(microsecond=0).isoformat()
+
+
+def event_body(start_in_hours: float = 24, hours: float = 2, **overrides) -> dict:
+    body = {
+        "title": "Practice",
+        "location": "Room 204",
+        "start_at": iso(start_in_hours),
+        "end_at": iso(start_in_hours + hours),
+    }
+    return body | overrides
+
+
+def create(client, headers, group_id, **overrides):
+    return client.post(
+        f"/groups/{group_id}/events", json=event_body(**overrides), headers=headers
+    )
+
+
+@pytest.fixture
+def practice(client, ayse, chess) -> dict:
+    return create(client, ayse, chess["id"]).json()
+
+
+def parse(value: str) -> datetime:
+    return datetime.fromisoformat(value)
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("post", "/groups/1/events"),
+        ("get", "/events"),
+        ("get", "/events/1"),
+        ("patch", "/events/1"),
+        ("post", "/events/1/cancel"),
+    ],
+)
+def test_event_endpoints_require_token(client, method, path):
+    assert client.request(method.upper(), path, json={}).status_code == 401
+
+
+# ---------------- POST /groups/{id}/events ----------------
+
+
+def test_create_returns_201_on_time_with_uid(client, ayse, chess):
+    response = create(client, ayse, chess["id"], description="Bring boards")
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["status"] == "ON_TIME"
+    assert body["sequence"] == 0
+    assert body["uid"].endswith("@eventtracker")
+    assert body["group_name"] == "Chess Club"
+    assert body["description"] == "Bring boards"
+    assert body["can_edit"] is True
+    assert body["members_to_notify"] == 2
+    assert body["latest_change"] is None
+    assert body["history"] == []
+
+
+def test_times_come_back_in_utc_with_zone(client, ayse, chess):
+    local = datetime.now(UTC).astimezone() + timedelta(days=1)
+    start = local.replace(microsecond=0)
+    body = event_body() | {
+        "start_at": start.isoformat(),
+        "end_at": (start + timedelta(hours=1)).isoformat(),
+    }
+
+    created = client.post(f"/groups/{chess['id']}/events", json=body, headers=ayse).json()
+
+    assert created["start_at"].endswith("Z")
+    assert parse(created["start_at"]) == start
+
+
+def test_member_gets_403(client, mehmet, chess):
+    response = create(client, mehmet, chess["id"])
+
+    assert response.status_code == 403
+    assert response.json() == {"detail": "Only organizers can do this"}
+
+
+def test_non_member_gets_404(client, chess):
+    zeynep = signup(client, "zeynep@uni.edu")
+    assert create(client, zeynep, chess["id"]).status_code == 404
+
+
+def test_end_before_start_is_422(client, ayse, chess):
+    assert create(client, ayse, chess["id"], hours=-1).status_code == 422
+
+
+def test_event_already_over_is_422(client, ayse, chess):
+    response = create(client, ayse, chess["id"], start_in_hours=-5, hours=1)
+
+    assert response.status_code == 422
+    assert response.json() == {"detail": "The event would already be over"}
+
+
+@pytest.mark.parametrize("field", ["title", "location", "start_at", "end_at"])
+def test_missing_field_is_422(client, ayse, chess, field):
+    body = event_body()
+    del body[field]
+    response = client.post(f"/groups/{chess['id']}/events", json=body, headers=ayse)
+    assert response.status_code == 422
+
+
+def test_blank_title_is_422(client, ayse, chess):
+    assert create(client, ayse, chess["id"], title="   ").status_code == 422
+
+
+# ---------------- GET /events ----------------
+
+
+def test_my_events_sorted_with_group_name(client, ayse, mehmet, chess):
+    create(client, ayse, chess["id"], start_in_hours=48, title="Later")
+    create(client, ayse, chess["id"], start_in_hours=3, title="Soon")
+
+    response = client.get("/events", headers=mehmet)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [e["title"] for e in body] == ["Soon", "Later"]
+    assert {e["group_name"] for e in body} == {"Chess Club"}
+    assert all(e["can_edit"] is False and e["members_to_notify"] is None for e in body)
+
+
+def test_default_period_is_one_week(client, ayse, chess):
+    create(client, ayse, chess["id"], start_in_hours=24 * 10, title="In 10 days")
+
+    assert client.get("/events", headers=ayse).json() == []
+    two_weeks = client.get("/events?period=2weeks", headers=ayse).json()
+    assert [e["title"] for e in two_weeks] == ["In 10 days"]
+
+
+def test_unknown_period_is_422(client, ayse):
+    assert client.get("/events?period=year", headers=ayse).status_code == 422
+
+
+def test_group_filter(client, ayse, chess, practice):
+    hiking = client.post("/groups", json={"name": "Hiking"}, headers=ayse).json()
+    create(client, ayse, hiking["id"], title="Hike")
+
+    only_hiking = client.get(f"/events?group_id={hiking['id']}", headers=ayse).json()
+    assert [e["title"] for e in only_hiking] == ["Hike"]
+
+
+def test_group_filter_for_other_group_is_404(client, chess):
+    zeynep = signup(client, "zeynep@uni.edu")
+    assert client.get(f"/events?group_id={chess['id']}", headers=zeynep).status_code == 404
+
+
+def test_left_group_events_disappear(client, db, mehmet, practice):
+    user = db.query(User).filter_by(email="mehmet@uni.edu").one()
+    db.delete(db.query(Membership).filter_by(user=user).one())
+    db.commit()
+
+    assert client.get("/events", headers=mehmet).json() == []
+
+
+def test_list_shows_latest_change(client, ayse, mehmet, practice):
+    client.patch(
+        f"/events/{practice['id']}",
+        json={"location": "Library", "reason": "Room 204 is closed"},
+        headers=ayse,
+    )
+
+    [event] = client.get("/events", headers=mehmet).json()
+    change = event["latest_change"]
+    assert event["status"] == "MOVED"
+    assert change["old_values"]["location"] == "Room 204"
+    assert change["new_values"]["location"] == "Library"
+    assert change["reason"] == "Room 204 is closed"
+    assert change["changed_by"] == "Ayse"
+
+
+# ---------------- GET /events/{id} ----------------
+
+
+def test_member_reads_event_with_history(client, ayse, mehmet, practice):
+    client.patch(f"/events/{practice['id']}", json={"title": "A"}, headers=ayse)
+    client.patch(f"/events/{practice['id']}", json={"title": "B"}, headers=ayse)
+
+    body = client.get(f"/events/{practice['id']}", headers=mehmet).json()
+
+    assert [c["new_values"]["title"] for c in body["history"]] == ["A", "B"]
+    assert body["latest_change"]["new_values"]["title"] == "B"
+    assert body["sequence"] == 2
+
+
+def test_non_member_cannot_read_event(client, practice):
+    zeynep = signup(client, "zeynep@uni.edu")
+    response = client.get(f"/events/{practice['id']}", headers=zeynep)
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Event not found"}
+
+
+# ---------------- PATCH /events/{id} ----------------
+
+
+def test_time_change_suggests_delayed(client, ayse, practice):
+    new_start = parse(practice["start_at"]) + timedelta(minutes=30)
+    new_end = parse(practice["end_at"]) + timedelta(minutes=30)
+
+    response = client.patch(
+        f"/events/{practice['id']}",
+        json={"start_at": new_start.isoformat(), "end_at": new_end.isoformat()},
+        headers=ayse,
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "DELAYED"
+    assert body["sequence"] == 1
+    assert parse(body["start_at"]) == new_start
+
+
+def test_organizer_overrides_status(client, ayse, practice):
+    response = client.patch(
+        f"/events/{practice['id']}",
+        json={"location": "Library", "status": "ON_TIME"},
+        headers=ayse,
+    )
+    assert response.json()["status"] == "ON_TIME"
+
+
+def test_description_can_be_cleared(client, ayse, chess):
+    event = create(client, ayse, chess["id"], description="Bring boards").json()
+
+    body = client.patch(
+        f"/events/{event['id']}", json={"description": None}, headers=ayse
+    ).json()
+
+    assert body["description"] is None
+
+
+@pytest.mark.parametrize("field", ["title", "location", "start_at", "end_at"])
+def test_required_field_cannot_be_cleared(client, ayse, practice, field):
+    response = client.patch(f"/events/{practice['id']}", json={field: None}, headers=ayse)
+    assert response.status_code == 422
+
+
+def test_reason_longer_than_200_is_422(client, ayse, practice):
+    response = client.patch(
+        f"/events/{practice['id']}", json={"title": "x", "reason": "a" * 201}, headers=ayse
+    )
+    assert response.status_code == 422
+
+
+def test_patch_cannot_cancel(client, ayse, practice):
+    response = client.patch(
+        f"/events/{practice['id']}", json={"status": "CANCELED"}, headers=ayse
+    )
+    assert response.status_code == 422
+
+
+def test_member_cannot_edit(client, mehmet, practice):
+    response = client.patch(f"/events/{practice['id']}", json={"title": "x"}, headers=mehmet)
+    assert response.status_code == 403
+
+
+def test_bad_new_end_is_422(client, ayse, practice):
+    response = client.patch(
+        f"/events/{practice['id']}", json={"end_at": practice["start_at"]}, headers=ayse
+    )
+    assert response.status_code == 422
+
+
+# ---------------- POST /events/{id}/cancel ----------------
+
+
+def test_cancel_keeps_event_in_list(client, ayse, mehmet, practice):
+    response = client.post(
+        f"/events/{practice['id']}/cancel", json={"reason": "Rain"}, headers=ayse
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "CANCELED"
+    assert body["can_edit"] is False
+    assert body["latest_change"]["reason"] == "Rain"
+    [listed] = client.get("/events", headers=mehmet).json()
+    assert listed["status"] == "CANCELED"
+
+
+def test_cancel_without_body(client, ayse, practice):
+    response = client.post(f"/events/{practice['id']}/cancel", headers=ayse)
+    assert response.json()["latest_change"]["reason"] is None
+
+
+def test_canceled_event_cannot_change(client, ayse, practice):
+    client.post(f"/events/{practice['id']}/cancel", headers=ayse)
+
+    again = client.post(f"/events/{practice['id']}/cancel", headers=ayse)
+    edit = client.patch(f"/events/{practice['id']}", json={"title": "x"}, headers=ayse)
+
+    assert again.status_code == edit.status_code == 409
+    assert again.json() == {"detail": "This event was canceled"}
+
+
+def test_member_cannot_cancel(client, mehmet, practice):
+    assert client.post(f"/events/{practice['id']}/cancel", headers=mehmet).status_code == 403

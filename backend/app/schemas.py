@@ -4,10 +4,11 @@ FastAPI validates every request against these classes and answers
 422 Unprocessable Entity when a field is missing or has the wrong type.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     EmailStr,
@@ -16,7 +17,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.models import Membership, Role
+from app.models import Event, EventChange, EventStatus, Membership, Role
 
 
 class SignupIn(BaseModel):
@@ -57,6 +58,153 @@ class GroupIn(BaseModel):
     name: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
     ]
+
+
+# --------------------------------------------------------------------------
+# Events
+# --------------------------------------------------------------------------
+
+
+def _to_naive_utc(value: datetime) -> datetime:
+    """Times with a zone are converted to UTC; times without one are UTC."""
+    if value.tzinfo is not None:
+        value = value.astimezone(UTC).replace(tzinfo=None)
+    return value
+
+
+def _as_utc(value: datetime) -> datetime:
+    """Send stored (naive UTC) times with a zone, so browsers read them right."""
+    return value.replace(tzinfo=UTC)
+
+
+UtcDatetime = Annotated[datetime, AfterValidator(_to_naive_utc)]
+Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+Location = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
+]
+Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
+Reason = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+
+
+class EventIn(BaseModel):
+    """FR-11, FR-12: a new event; it always starts On Time."""
+
+    title: Title
+    location: Location
+    start_at: UtcDatetime
+    end_at: UtcDatetime
+    description: Description | None = None
+
+    @model_validator(mode="after")
+    def end_after_start(self) -> "EventIn":
+        if self.end_at <= self.start_at:
+            raise ValueError("The end time must be after the start time")
+        return self
+
+
+class EventPatchIn(BaseModel):
+    """FR-13, FR-14: only the fields that are sent change.
+
+    `status` overrides the suggested one (Delayed for a new time, Moved for
+    a new place). `reason` is shown to members with the change.
+    """
+
+    title: Title | None = None
+    location: Location | None = None
+    start_at: UtcDatetime | None = None
+    end_at: UtcDatetime | None = None
+    description: Description | None = None
+    status: EventStatus | None = None
+    reason: Reason | None = None
+
+    @model_validator(mode="after")
+    def required_fields_not_cleared(self) -> "EventPatchIn":
+        for name in ("title", "location", "start_at", "end_at"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"{name} cannot be empty")
+        return self
+
+    def changes(self) -> dict:
+        fields = {"title", "location", "start_at", "end_at", "description"}
+        return {name: getattr(self, name) for name in self.model_fields_set & fields}
+
+
+class CancelIn(BaseModel):
+    reason: Reason | None = None
+
+
+class ChangeOut(BaseModel):
+    """FR-16, FR-20: what changed, for the "what changed" display."""
+
+    old_values: dict
+    new_values: dict
+    reason: str | None
+    changed_at: datetime
+    changed_by: str | None
+
+    @classmethod
+    def from_change(cls, change: EventChange) -> "ChangeOut":
+        return cls(
+            old_values=change.old_values,
+            new_values=change.new_values,
+            reason=change.reason,
+            changed_at=_as_utc(change.changed_at),
+            changed_by=change.changed_by.name if change.changed_by else None,
+        )
+
+
+class EventOut(BaseModel):
+    id: int
+    uid: str
+    group_id: int
+    group_name: str
+    title: str
+    description: str | None
+    location: str
+    start_at: datetime
+    end_at: datetime
+    status: EventStatus
+    sequence: int
+    latest_change: ChangeOut | None
+    can_edit: bool
+    # FR-14: only organizers see how many members a change would alert.
+    members_to_notify: int | None = None
+
+    @classmethod
+    def from_event(
+        cls, event: Event, can_edit: bool, members_to_notify: int | None = None
+    ) -> "EventOut":
+        return cls(
+            id=event.id,
+            uid=event.uid,
+            group_id=event.group_id,
+            group_name=event.group.name,
+            title=event.title,
+            description=event.description,
+            location=event.location,
+            start_at=_as_utc(event.start_at),
+            end_at=_as_utc(event.end_at),
+            status=event.status,
+            sequence=event.sequence,
+            latest_change=ChangeOut.from_change(event.history[-1]) if event.history else None,
+            can_edit=can_edit,
+            members_to_notify=members_to_notify if can_edit else None,
+        )
+
+
+class EventDetailOut(EventOut):
+    history: list[ChangeOut]
+
+    @classmethod
+    def from_event(
+        cls, event: Event, can_edit: bool, members_to_notify: int | None = None
+    ) -> "EventDetailOut":
+        base = EventOut.from_event(event, can_edit, members_to_notify)
+        return cls(
+            **base.model_dump(exclude={"latest_change"}),
+            latest_change=base.latest_change,
+            history=[ChangeOut.from_change(change) for change in event.history],
+        )
 
 
 class JoinIn(BaseModel):
