@@ -94,3 +94,37 @@ export function suggestedStatus(event, changes) {
   }
   return event.status;
 }
+
+// FR-17: a weekly event repeats up to and including `until`, at most 16 times.
+export const MAX_WEEKLY = 16;
+
+export function weeklyCount(date, until) {
+  if (!date || !until) {
+    return 0;
+  }
+  const days = (new Date(until) - new Date(date)) / 86_400_000;
+  return days < 0 ? 0 : Math.floor(days / 7) + 1;
+}
+
+// "" when the repeat settings are fine, otherwise the message to show.
+export function repeatError(fields, repeat) {
+  if (!repeat.weekly || !fields.date) {
+    return '';
+  }
+  if (!repeat.until) {
+    return 'Choose the date of the last event.';
+  }
+  if (repeat.until < fields.date) {
+    return 'The last event cannot be before the first one.';
+  }
+  if (weeklyCount(fields.date, repeat.until) > MAX_WEEKLY) {
+    return `A weekly event can repeat at most ${MAX_WEEKLY} times.`;
+  }
+  return '';
+}
+
+export function lastWeeklyDate(date) {
+  const last = new Date(date);
+  last.setUTCDate(last.getUTCDate() + 7 * (MAX_WEEKLY - 1));
+  return last.toISOString().slice(0, 10);
+}

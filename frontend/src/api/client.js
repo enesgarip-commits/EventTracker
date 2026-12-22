@@ -148,9 +148,9 @@ export function updateEventRequest(eventId, changes) {
   });
 }
 
-export function cancelEventRequest(eventId, reason) {
+export function cancelEventRequest(eventId, reason, scope) {
   return request(`/events/${eventId}/cancel`, {
     method: 'POST',
-    body: JSON.stringify({ reason: reason || null }),
+    body: JSON.stringify({ reason: reason || null, scope }),
   });
 }
