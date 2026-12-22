@@ -121,3 +121,11 @@ export function joinGroupRequest({ passcode, inviteToken }) {
     body: JSON.stringify(body),
   });
 }
+
+export function listEventsRequest({ period, groupId }) {
+  const params = new URLSearchParams({ period });
+  if (groupId) {
+    params.set('group_id', groupId);
+  }
+  return request(`/events?${params}`);
+}
