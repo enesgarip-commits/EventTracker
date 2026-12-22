@@ -855,6 +855,32 @@ a {
   background-color: var(--gray-50);
 }
 
+.week-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 34px 0 8px;
+}
+
+.week-divider::before,
+.week-divider::after {
+  content: '';
+  flex: 1;
+  border-top: 2px dashed #93c5fd;
+}
+
+.week-divider span {
+  padding: 4px 14px;
+  border: 1px solid #bfdbfe;
+  border-radius: 999px;
+  background-color: var(--blue-50);
+  color: var(--blue-800);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
 .day-title {
   display: flex;
   align-items: center;

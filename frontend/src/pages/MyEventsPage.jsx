@@ -14,6 +14,30 @@ import {
 } from '../components/Icons';
 import { formatTimeRange, groupByDay } from '../utils/eventDays';
 
+function startOfWeek(date) {
+  const day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  // Monday = 0, Tuesday = 1, ..., Sunday = 6
+  const offset = (day.getDay() + 6) % 7;
+  day.setDate(day.getDate() - offset);
+  return day;
+}
+
+function getWeekLabel(weekStart, today = new Date()) {
+  const thisWeek = startOfWeek(today);
+  const days = Math.round((weekStart - thisWeek) / 86_400_000);
+  const dateText = weekStart.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+  });
+  if (days === 0) {
+    return `This week · Mon ${dateText}`;
+  }
+  if (days === 7) {
+    return `Next week · Mon ${dateText}`;
+  }
+  return `Week of Mon ${dateText}`;
+}
+
 const PERIODS = [
   { value: 'today', label: 'Today' },
   { value: 'tomorrow', label: 'Tomorrow' },
@@ -180,21 +204,41 @@ export default function MyEventsPage() {
           )}
           {visibleEvents &&
             visibleEvents.length > 0 &&
-            groupByDay(visibleEvents).map((section) => (
-              <section key={section.day.getTime()} aria-label={section.label}>
-                <h2 className="day-title">
-                  {section.label}
-                  <span className="day-count" aria-hidden="true">
-                    {section.events.length}
-                  </span>
-                </h2>
-                <ul className="event-list">
-                  {section.events.map((event) => (
-                    <EventCard key={event.id} event={event} day={section.day} />
-                  ))}
-                </ul>
-              </section>
-            ))}
+            groupByDay(visibleEvents).map((section, index, sections) => {
+              const prev = sections[index - 1];
+              const currentWeek = startOfWeek(section.day);
+              const prevWeek = prev ? startOfWeek(prev.day) : null;
+              const isNewWeek = Boolean(
+                prevWeek && currentWeek.getTime() !== prevWeek.getTime()
+              );
+              const weekTitle = getWeekLabel(currentWeek);
+              return (
+                <div key={section.day.getTime()}>
+                  {isNewWeek && (
+                    <div className="week-divider" role="separator">
+                      <span>{weekTitle}</span>
+                    </div>
+                  )}
+                  <section aria-label={section.label}>
+                    <h2 className="day-title">
+                      {section.label}
+                      <span className="day-count" aria-hidden="true">
+                        {section.events.length}
+                      </span>
+                    </h2>
+                    <ul className="event-list">
+                      {section.events.map((event) => (
+                        <EventCard
+                          key={event.id}
+                          event={event}
+                          day={section.day}
+                        />
+                      ))}
+                    </ul>
+                  </section>
+                </div>
+              );
+            })}
         </>
       )}
     </main>
