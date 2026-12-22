@@ -1,0 +1,389 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router-dom';
+import {
+  cancelEventRequest,
+  createEventRequest,
+  getEventRequest,
+  listGroupsRequest,
+  updateEventRequest,
+} from '../api/client';
+import AppHeader from '../components/AppHeader';
+import {
+  STATUS_LABELS,
+  changesFrom,
+  emptyFields,
+  eventFromFields,
+  fieldsFromEvent,
+  suggestedStatus,
+  timeError,
+} from '../utils/eventForm';
+
+// /events/new creates an event; /events/:eventId/edit changes or cancels one
+// (US-07 to US-09). Only organizers get here from the app.
+export default function EventFormPage() {
+  const { eventId } = useParams();
+  return eventId ? <EditEvent eventId={eventId} /> : <NewEvent />;
+}
+
+function EventFields({ fields, onChange }) {
+  const error = timeError(fields);
+  const bind = (name) => ({
+    value: fields[name],
+    onChange: (e) => onChange(name, e.target.value),
+  });
+
+  return (
+    <>
+      <label className="field">
+        <span>Title</span>
+        <input required maxLength={200} {...bind('title')} />
+      </label>
+      <div className="time-fields">
+        <label className="field">
+          <span>Date</span>
+          <input type="date" required {...bind('date')} />
+        </label>
+        <label className="field">
+          <span>Starts</span>
+          <input type="time" required {...bind('startTime')} />
+        </label>
+        <label className="field">
+          <span>Ends</span>
+          <input
+            type="time"
+            required
+            aria-invalid={Boolean(error)}
+            aria-describedby="time-error"
+            {...bind('endTime')}
+          />
+        </label>
+      </div>
+      {error && (
+        <p id="time-error" className="field-error" role="alert">
+          {error}
+        </p>
+      )}
+      <label className="field">
+        <span>Location</span>
+        <input required maxLength={200} {...bind('location')} />
+      </label>
+      <label className="field">
+        <span>Description (optional)</span>
+        <textarea rows={3} maxLength={2000} {...bind('description')} />
+      </label>
+    </>
+  );
+}
+
+function NewEvent() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const [groups, setGroups] = useState(null);
+  const [groupId, setGroupId] = useState(searchParams.get('group') ?? '');
+  const [fields, setFields] = useState(emptyFields);
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    listGroupsRequest()
+      .then((all) => setGroups(all.filter((g) => g.role === 'ORGANIZER')))
+      .catch((err) => setError(err.message));
+  }, []);
+
+  const chosenGroup =
+    groups?.find((g) => String(g.id) === groupId) ?? groups?.[0];
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setError('');
+    setSubmitting(true);
+    try {
+      await createEventRequest(chosenGroup.id, eventFromFields(fields));
+      navigate('/events');
+    } catch (err) {
+      setError(err.message);
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <main className="events-page">
+      <AppHeader title="New event" />
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      {groups?.length === 0 && (
+        <p className="events-empty">
+          Only a group's organizers can create its events.{' '}
+          <Link to="/groups">Create a group</Link> to organize one.
+        </p>
+      )}
+      {groups?.length > 0 && (
+        <form className="card event-form" onSubmit={handleSubmit}>
+          <label className="field">
+            <span>Group</span>
+            <select
+              value={String(chosenGroup.id)}
+              onChange={(e) => setGroupId(e.target.value)}
+            >
+              {groups.map((g) => (
+                <option key={g.id} value={String(g.id)}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <EventFields
+            fields={fields}
+            onChange={(name, value) =>
+              setFields((f) => ({ ...f, [name]: value }))
+            }
+          />
+          <div className="form-actions">
+            <button
+              type="submit"
+              className="btn-primary"
+              disabled={submitting || Boolean(timeError(fields))}
+            >
+              {submitting ? 'Creating…' : 'Create event'}
+            </button>
+            <Link to="/events" className="muted-link">
+              Back
+            </Link>
+          </div>
+        </form>
+      )}
+    </main>
+  );
+}
+
+function EditEvent({ eventId }) {
+  const navigate = useNavigate();
+  const [event, setEvent] = useState(null);
+  const [fields, setFields] = useState(emptyFields);
+  const [timesTouched, setTimesTouched] = useState(false);
+  const [statusChoice, setStatusChoice] = useState('');
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    getEventRequest(eventId)
+      .then((found) => {
+        setEvent(found);
+        setFields(fieldsFromEvent(found));
+      })
+      .catch((err) => setError(err.message));
+  }, [eventId]);
+
+  if (!event) {
+    return (
+      <main className="events-page">
+        <AppHeader title="Edit event" />
+        {error ? (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        ) : (
+          <p className="events-empty">Loading…</p>
+        )}
+      </main>
+    );
+  }
+
+  if (!event.can_edit) {
+    return (
+      <main className="events-page">
+        <AppHeader title="Edit event" />
+        <p className="events-empty">
+          Only the group's organizers can change an event, and only until it is
+          canceled or over. <Link to="/events">Back to My Events</Link>
+        </p>
+      </main>
+    );
+  }
+
+  const changes = changesFrom(event, fields, timesTouched);
+  const suggested = suggestedStatus(event, changes);
+  const newStatus = statusChoice || suggested;
+  const nothingToSave =
+    Object.keys(changes).length === 0 && newStatus === event.status;
+  const notify = event.members_to_notify;
+
+  function handleChange(name, value) {
+    setFields((f) => ({ ...f, [name]: value }));
+    if (['date', 'startTime', 'endTime'].includes(name)) {
+      setTimesTouched(true);
+    }
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setError('');
+    setSubmitting(true);
+    try {
+      await updateEventRequest(event.id, {
+        ...changes,
+        ...(statusChoice && { status: statusChoice }),
+        ...(reason.trim() && { reason: reason.trim() }),
+      });
+      navigate('/events');
+    } catch (err) {
+      setError(err.message);
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <main className="events-page">
+      <AppHeader title="Edit event" />
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      <form className="card event-form" onSubmit={handleSubmit}>
+        <p className="events-empty">
+          {event.group_name} · now{' '}
+          <strong>{STATUS_LABELS[event.status]}</strong>
+        </p>
+        <EventFields fields={fields} onChange={handleChange} />
+        <label className="field">
+          <span>Status</span>
+          <select
+            value={statusChoice}
+            onChange={(e) => setStatusChoice(e.target.value)}
+          >
+            <option value="">Suggested: {STATUS_LABELS[suggested]}</option>
+            {['ON_TIME', 'DELAYED', 'MOVED'].map((s) => (
+              <option key={s} value={s}>
+                {STATUS_LABELS[s]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Reason for the change (optional)</span>
+          <input
+            maxLength={200}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="e.g. The room is taken"
+          />
+        </label>
+        {!nothingToSave && (
+          <p className="notify-note" role="status">
+            Saving will notify {notify} {notify === 1 ? 'member' : 'members'}.
+          </p>
+        )}
+        <div className="form-actions">
+          <button
+            type="submit"
+            className="btn-primary"
+            disabled={submitting || nothingToSave || Boolean(timeError(fields))}
+          >
+            {submitting ? 'Saving…' : 'Save changes'}
+          </button>
+          <Link to="/events" className="muted-link">
+            Back
+          </Link>
+        </div>
+      </form>
+      <CancelEvent event={event} onCanceled={() => navigate('/events')} />
+    </main>
+  );
+}
+
+// FR-15: canceling needs a second, explicit step.
+function CancelEvent({ event, onCanceled }) {
+  const [confirming, setConfirming] = useState(false);
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const panel = useRef(null);
+
+  // On a phone the confirmation opens below the fold; bring it into view.
+  useEffect(() => {
+    if (confirming) {
+      panel.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [confirming]);
+
+  async function handleCancel() {
+    setError('');
+    setSubmitting(true);
+    try {
+      await cancelEventRequest(event.id, reason.trim());
+      onCanceled();
+    } catch (err) {
+      setError(err.message);
+      setSubmitting(false);
+    }
+  }
+
+  if (!confirming) {
+    return (
+      <button
+        type="button"
+        className="btn-danger-outline"
+        onClick={() => setConfirming(true)}
+      >
+        Cancel this event
+      </button>
+    );
+  }
+
+  const notify = event.members_to_notify;
+  return (
+    <section
+      ref={panel}
+      className="card danger-zone"
+      aria-labelledby="cancel-heading"
+    >
+      <h2 id="cancel-heading" className="card-title">
+        Cancel “{event.title}”?
+      </h2>
+      <p>
+        It stays in My Events as Canceled and can't be changed afterwards.{' '}
+        {notify} {notify === 1 ? 'member' : 'members'} will be notified.
+      </p>
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      <label className="field">
+        <span>Reason (optional)</span>
+        <input
+          maxLength={200}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+        />
+      </label>
+      <div className="form-actions">
+        <button
+          type="button"
+          className="btn-danger"
+          disabled={submitting}
+          onClick={handleCancel}
+        >
+          {submitting ? 'Canceling…' : 'Yes, cancel the event'}
+        </button>
+        <button
+          type="button"
+          className="btn-secondary"
+          onClick={() => setConfirming(false)}
+        >
+          Keep it
+        </button>
+      </div>
+    </section>
+  );
+}
