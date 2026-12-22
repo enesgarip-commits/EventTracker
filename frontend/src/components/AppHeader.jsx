@@ -5,7 +5,6 @@ import { LogoMark } from './Icons';
 const LINKS = [
   { to: '/events', label: 'My Events' },
   { to: '/groups', label: 'Groups' },
-  { to: '/join', label: 'Join a group' },
 ];
 
 // The top bar (app name, navigation, log out) and the page title. `actions`

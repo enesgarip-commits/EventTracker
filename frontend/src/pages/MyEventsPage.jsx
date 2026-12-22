@@ -107,10 +107,10 @@ export default function MyEventsPage() {
       {groups?.length === 0 && (
         <section className="card empty-state">
           <p>You are not in any group yet, so there are no events to show.</p>
-          <Link to="/join" className="btn-primary">
+          <Link to="/groups#join-group" className="btn-primary">
             Join a group
           </Link>
-          <Link to="/groups" className="text-link">
+          <Link to="/groups#create-group" className="text-link">
             or create one
           </Link>
         </section>

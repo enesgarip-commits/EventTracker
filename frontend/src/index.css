@@ -605,6 +605,80 @@ a {
   margin-top: 28px;
 }
 
+.section-card {
+  margin-top: 28px;
+  scroll-margin-top: 84px;
+}
+
+#create-group {
+  scroll-margin-top: 84px;
+}
+
+.action-card {
+  border: 1.5px dashed #93c5fd;
+  background-color: var(--blue-50);
+  box-shadow: none;
+}
+
+.action-card-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.action-card-title {
+  margin: 0;
+  min-width: 120px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--blue-800);
+}
+
+.action-input {
+  flex: 1 1 200px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid #bfdbfe;
+  border-radius: var(--radius-sm);
+  background-color: #ffffff;
+  color: var(--gray-900);
+  font: inherit;
+  font-size: 1rem;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.action-input:hover {
+  border-color: var(--blue-600);
+}
+
+.action-input:focus {
+  outline: none;
+  border-color: var(--blue-600);
+  box-shadow: var(--focus);
+}
+
+.action-input::placeholder {
+  color: #94a3b8;
+  letter-spacing: normal;
+  text-transform: none;
+  font-family: inherit;
+}
+
+.action-card-hint {
+  margin: 10px 0 0;
+  color: var(--gray-600);
+  font-size: 0.9rem;
+}
+
+.action-card-feedback {
+  margin: 12px 0 0;
+}
+
 .events-empty {
   color: var(--gray-600);
 }

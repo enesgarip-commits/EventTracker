@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   createGroupRequest,
+  joinGroupRequest,
   leaveGroupRequest,
   listGroupMembersRequest,
   listGroupsRequest,
@@ -20,11 +21,19 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { inviteLink } from '../utils/inviteLink';
 
+const PASSCODE_LENGTH = 6;
+
 export default function GroupsPage() {
   const { user } = useAuth();
+  const location = useLocation();
   const [groups, setGroups] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+
+  const [passcode, setPasscode] = useState('');
+  const [joinError, setJoinError] = useState('');
+  const [joining, setJoining] = useState(false);
+  const [joined, setJoined] = useState(null);
 
   const [name, setName] = useState('');
   const [createError, setCreateError] = useState('');
@@ -53,6 +62,34 @@ export default function GroupsPage() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!loading && location.hash) {
+      const target = document.getElementById(location.hash.slice(1));
+      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [loading, location.hash]);
+
+  async function handleJoin(event) {
+    event.preventDefault();
+    setJoinError('');
+    setJoined(null);
+    setJoining(true);
+    try {
+      const group = await joinGroupRequest({ passcode: passcode.trim() });
+      setGroups((current) =>
+        current.some((g) => g.id === group.id)
+          ? current.map((g) => (g.id === group.id ? group : g))
+          : [...current, group]
+      );
+      setJoined(group);
+      setPasscode('');
+    } catch (err) {
+      setJoinError(err.message || 'Unable to join the group.');
+    } finally {
+      setJoining(false);
+    }
+  }
 
   async function handleCreate(event) {
     event.preventDefault();
@@ -90,48 +127,8 @@ export default function GroupsPage() {
     <main className="events-page">
       <AppHeader title="Groups" />
 
-      <section className="card" aria-labelledby="create-heading">
-        <h2 id="create-heading" className="card-title">
-          Create a group
-        </h2>
-        {createError && (
-          <p className="form-error" role="alert">
-            {createError}
-          </p>
-        )}
-        <form onSubmit={handleCreate} className="inline-form">
-          <label className="field inline-field">
-            <span>Group name</span>
-            <input
-              required
-              maxLength={100}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Chess Club"
-            />
-          </label>
-          <button type="submit" className="btn-primary" disabled={submitting}>
-            {submitting ? 'Creating…' : 'Create'}
-          </button>
-        </form>
-
-        {created && (
-          <div className="form-success" role="status">
-            <p>
-              <strong>{created.name}</strong> is ready. Share the passcode or
-              the invite link with your members.
-            </p>
-            <CopyField label="Passcode" value={created.passcode} />
-            <CopyField
-              label="Invite link"
-              value={inviteLink(created.invite_token)}
-            />
-          </div>
-        )}
-      </section>
-
       <section aria-labelledby="mine-heading">
-        <h2 id="mine-heading" className="section-title">
+        <h2 id="mine-heading" className="card-title">
           My groups
         </h2>
         {loading && <p className="events-empty">Loading…</p>}
@@ -142,8 +139,8 @@ export default function GroupsPage() {
         )}
         {!loading && !loadError && groups.length === 0 && (
           <p className="events-empty">
-            You are not in any group yet. Create one above or{' '}
-            <Link to="/join">join with a passcode</Link>.
+            You are not in any group yet. Join with a passcode or create one
+            below.
           </p>
         )}
         <ul className="group-list">
@@ -157,6 +154,89 @@ export default function GroupsPage() {
             />
           ))}
         </ul>
+      </section>
+
+      <section
+        id="join-group"
+        className="card action-card section-card"
+        aria-labelledby="join-heading"
+      >
+        <form onSubmit={handleJoin} className="action-card-row">
+          <h2 id="join-heading" className="action-card-title">
+            Join a group
+          </h2>
+          <input
+            required
+            aria-label="Passcode"
+            minLength={PASSCODE_LENGTH}
+            maxLength={PASSCODE_LENGTH}
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            className="action-input passcode-input"
+            value={passcode}
+            onChange={(e) => setPasscode(e.target.value.toUpperCase())}
+            placeholder="Passcode (e.g. ABC123)"
+          />
+          <button type="submit" className="btn-primary" disabled={joining}>
+            {joining ? 'Joining…' : 'Join'}
+          </button>
+        </form>
+        <p className="action-card-hint">
+          Ask the group's organizer for the 6-character passcode.
+        </p>
+        {joinError && (
+          <p className="form-error action-card-feedback" role="alert">
+            {joinError}
+          </p>
+        )}
+        {joined && (
+          <p className="form-success action-card-feedback" role="status">
+            You joined <strong>{joined.name}</strong>.
+          </p>
+        )}
+      </section>
+
+      <section
+        id="create-group"
+        className="card action-card"
+        aria-labelledby="create-heading"
+      >
+        <form onSubmit={handleCreate} className="action-card-row">
+          <h2 id="create-heading" className="action-card-title">
+            Create a group
+          </h2>
+          <input
+            required
+            aria-label="Group name"
+            maxLength={100}
+            className="action-input"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Group name (e.g. Chess Club)"
+          />
+          <button type="submit" className="btn-primary" disabled={submitting}>
+            {submitting ? 'Creating…' : 'Create'}
+          </button>
+        </form>
+        {createError && (
+          <p className="form-error action-card-feedback" role="alert">
+            {createError}
+          </p>
+        )}
+        {created && (
+          <div className="form-success action-card-feedback" role="status">
+            <p>
+              <strong>{created.name}</strong> is ready. Share the passcode or
+              the invite link with your members.
+            </p>
+            <CopyField label="Passcode" value={created.passcode} />
+            <CopyField
+              label="Invite link"
+              value={inviteLink(created.invite_token)}
+            />
+          </div>
+        )}
       </section>
     </main>
   );
