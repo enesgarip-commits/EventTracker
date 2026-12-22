@@ -33,12 +33,9 @@ function ProtectedRoute({ children }) {
   if (user) {
     return children;
   }
-  // An invite link goes through log in and then comes back to join (FR-7).
-  return location.pathname.startsWith('/invite/') ? (
-    <Navigate to="/login" replace state={{ from: location.pathname }} />
-  ) : (
-    <Navigate to="/" replace />
-  );
+  // Log in first, then come back here (an invite link then joins, FR-7).
+  const from = location.pathname + location.search;
+  return <Navigate to="/login" replace state={{ from }} />;
 }
 
 function protectedRoute(path, page) {
