@@ -2,6 +2,14 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { listEventsRequest, listGroupsRequest } from '../api/client';
 import AppHeader from '../components/AppHeader';
+import {
+  ClockIcon,
+  PencilIcon,
+  PinIcon,
+  PlusIcon,
+  RepeatIcon,
+  UsersIcon,
+} from '../components/Icons';
 import { formatTimeRange, groupByDay } from '../utils/eventDays';
 
 const PERIODS = [
@@ -78,7 +86,17 @@ export default function MyEventsPage() {
 
   return (
     <main className="events-page">
-      <AppHeader title="My Events" />
+      <AppHeader
+        title="My Events"
+        actions={
+          groups?.some((g) => g.role === 'ORGANIZER') && (
+            <Link to="/events/new" className="btn-primary">
+              <PlusIcon />
+              New event
+            </Link>
+          )
+        }
+      />
 
       {error && (
         <p className="form-error" role="alert">
@@ -100,11 +118,6 @@ export default function MyEventsPage() {
 
       {groups?.length > 0 && (
         <>
-          {groups.some((g) => g.role === 'ORGANIZER') && (
-            <Link to="/events/new" className="btn-primary new-event-btn">
-              New event
-            </Link>
-          )}
           <div className="event-filters">
             <label className="field">
               <span>Period</span>
@@ -139,13 +152,21 @@ export default function MyEventsPage() {
             <p className="events-empty">Loading…</p>
           )}
           {events?.length === 0 && (
-            <p className="events-empty">No upcoming events in this period.</p>
+            <div className="card empty-state empty-centered">
+              <p className="empty-title">No upcoming events</p>
+              <p>Nothing is planned in this period. Try a longer period.</p>
+            </div>
           )}
           {events &&
             groupByDay(events).map((section) => (
               <section key={section.day.getTime()} aria-label={section.label}>
-                <h2 className="section-title">{section.label}</h2>
-                <ul className="group-list">
+                <h2 className="day-title">
+                  {section.label}
+                  <span className="day-count" aria-hidden="true">
+                    {section.events.length}
+                  </span>
+                </h2>
+                <ul className="event-list">
                   {section.events.map((event) => (
                     <EventCard key={event.id} event={event} day={section.day} />
                   ))}
@@ -160,21 +181,40 @@ export default function MyEventsPage() {
 
 function EventCard({ event, day }) {
   const canceled = event.status === 'CANCELED';
+  const status = event.status.toLowerCase();
   return (
-    <li className={`card event-card${canceled ? ' event-canceled' : ''}`}>
-      <div className="group-row">
+    <li
+      className={`card event-card event-${status}${canceled ? ' event-canceled' : ''}`}
+    >
+      <div className="event-top">
         <strong className="event-title">{event.title}</strong>
-        <span className={`status-badge status-${event.status.toLowerCase()}`}>
+        <span className={`status-badge status-${status}`}>
           {STATUS_LABELS[event.status]}
         </span>
       </div>
-      <p className="event-meta">
-        {formatTimeRange(event.start_at, event.end_at, day)} ·{' '}
-        {event.group_name}
-      </p>
-      <p className="event-meta">{event.location}</p>
+      <ul className="event-meta">
+        <li>
+          <ClockIcon />
+          {formatTimeRange(event.start_at, event.end_at, day)}
+          {event.series_id && (
+            <span className="weekly-tag">
+              <RepeatIcon size={14} />
+              Weekly
+            </span>
+          )}
+        </li>
+        <li>
+          <PinIcon />
+          {event.location}
+        </li>
+        <li>
+          <UsersIcon />
+          {event.group_name}
+        </li>
+      </ul>
       {event.can_edit && (
-        <Link to={`/events/${event.id}/edit`} className="text-link">
+        <Link to={`/events/${event.id}/edit`} className="event-edit">
+          <PencilIcon size={16} />
           Edit or cancel
         </Link>
       )}
