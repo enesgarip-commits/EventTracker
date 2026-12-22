@@ -225,7 +225,7 @@ class Event(Base):
     history: Mapped[list["EventChange"]] = relationship(
         back_populates="event",
         cascade="all, delete-orphan",
-        order_by="EventChange.changed_at",
+        order_by="(EventChange.changed_at, EventChange.id)",
     )
 
     def starts_within(self, hours: int, now: datetime | None = None) -> bool:
