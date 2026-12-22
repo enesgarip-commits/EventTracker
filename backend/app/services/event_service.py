@@ -47,6 +47,7 @@ class Period(str, enum.Enum):
     """FR-19: how far ahead My Events looks."""
 
     TODAY = "today"
+    TOMORROW = "tomorrow"
     WEEK = "week"
     TWO_WEEKS = "2weeks"
     MONTH = "month"
@@ -133,12 +134,13 @@ class EventService:
             if self._membership(user.id, group_id) is None:
                 raise GroupNotFound("Group not found")
             my_groups = my_groups.where(Membership.group_id == group_id)
+        window_start, window_end = self._period_bounds(period, now)
         query = (
             select(Event)
             .where(
                 Event.group_id.in_(my_groups),
-                Event.end_at > now,
-                Event.start_at < self._period_end(period, now),
+                Event.end_at > window_start,
+                Event.start_at < window_end,
             )
             .options(selectinload(Event.group), selectinload(Event.history))
             .order_by(Event.start_at, Event.id)
@@ -328,13 +330,17 @@ class EventService:
         )
 
     @staticmethod
-    def _period_end(period: Period, now: datetime) -> datetime:
+    def _period_bounds(period: Period, now: datetime) -> tuple[datetime, datetime]:
+        tomorrow_start = (
+            (now + LOCAL_OFFSET).replace(hour=0, minute=0, second=0, microsecond=0)
+            + timedelta(days=1)
+            - LOCAL_OFFSET
+        )
         if period == Period.TODAY:
-            local_midnight = (now + LOCAL_OFFSET).replace(
-                hour=0, minute=0, second=0, microsecond=0
-            ) + timedelta(days=1)
-            return local_midnight - LOCAL_OFFSET
-        return now + timedelta(days=PERIOD_DAYS[period])
+            return now, tomorrow_start
+        if period == Period.TOMORROW:
+            return tomorrow_start, tomorrow_start + timedelta(days=1)
+        return now, now + timedelta(days=PERIOD_DAYS[period])
 
 
 def _as_json(value):
