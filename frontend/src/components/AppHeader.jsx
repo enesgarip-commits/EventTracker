@@ -8,10 +8,10 @@ const LINKS = [
   { to: '/join', label: 'Join a group' },
 ];
 
-// The top bar (app name, navigation, log out) and the page title. `actions`
-// is shown next to the title, such as the "New event" button.
+// The top bar (app name, navigation, account link) and the page title.
+// `actions` is shown next to the title, such as the "New event" button.
 export default function AppHeader({ title, actions = null }) {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
 
   return (
     <>
@@ -29,10 +29,9 @@ export default function AppHeader({ title, actions = null }) {
             ))}
           </nav>
           <div className="topbar-user">
-            {user?.name && <span className="user-name">{user.name}</span>}
-            <button type="button" className="btn-ghost" onClick={logout}>
-              Log out
-            </button>
+            <NavLink to="/profile" className="account-link">
+              <span className="account-name">{user?.name || 'Account'}</span>
+            </NavLink>
           </div>
         </div>
       </header>

@@ -103,6 +103,19 @@ export function getMeRequest() {
   return request('/auth/me');
 }
 
+export function updateProfileRequest(profile) {
+  return request('/auth/me', {
+    method: 'PATCH',
+    body: JSON.stringify(profile),
+  });
+}
+
+export function deleteAccountRequest() {
+  return request('/auth/me', {
+    method: 'DELETE',
+  });
+}
+
 export function listGroupsRequest() {
   return request('/groups');
 }
