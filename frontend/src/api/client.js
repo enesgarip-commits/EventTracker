@@ -121,3 +121,36 @@ export function joinGroupRequest({ passcode, inviteToken }) {
     body: JSON.stringify(body),
   });
 }
+
+export function listEventsRequest({ period, groupId }) {
+  const params = new URLSearchParams({ period });
+  if (groupId) {
+    params.set('group_id', groupId);
+  }
+  return request(`/events?${params}`);
+}
+
+export function getEventRequest(eventId) {
+  return request(`/events/${eventId}`);
+}
+
+export function createEventRequest(groupId, event) {
+  return request(`/groups/${groupId}/events`, {
+    method: 'POST',
+    body: JSON.stringify(event),
+  });
+}
+
+export function updateEventRequest(eventId, changes) {
+  return request(`/events/${eventId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(changes),
+  });
+}
+
+export function cancelEventRequest(eventId, reason) {
+  return request(`/events/${eventId}/cancel`, {
+    method: 'POST',
+    body: JSON.stringify({ reason: reason || null }),
+  });
+}
