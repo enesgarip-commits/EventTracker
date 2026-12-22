@@ -41,6 +41,18 @@ export function groupByDay(events, now = new Date()) {
   return sections;
 }
 
+// Backend change-history timestamps are stored as naive UTC ISO strings;
+// append Z when no timezone is present so browsers convert to local time.
+export function parseUtcDate(value) {
+  if (value instanceof Date) {
+    return value;
+  }
+  if (typeof value === 'string' && !/[zZ]|[+-]\d{2}:\d{2}$/.test(value)) {
+    return new Date(`${value}Z`);
+  }
+  return new Date(value);
+}
+
 // A time on the section's own day shows as "14:45"; any other gets its date
 // too, e.g. "21 Dec 12:45".
 function formatMoment(date, day) {
@@ -48,7 +60,7 @@ function formatMoment(date, day) {
     hour: '2-digit',
     minute: '2-digit',
   });
-  if (startOfDay(date).getTime() === day.getTime()) {
+  if (day && startOfDay(date).getTime() === day.getTime()) {
     return time;
   }
   const dateText = date.toLocaleDateString(LOCALE, {
@@ -59,5 +71,15 @@ function formatMoment(date, day) {
 }
 
 export function formatTimeRange(startAt, endAt, day) {
-  return `${formatMoment(new Date(startAt), day)} – ${formatMoment(new Date(endAt), day)}`;
+  return `${formatMoment(parseUtcDate(startAt), day)} – ${formatMoment(parseUtcDate(endAt), day)}`;
+}
+
+export function formatDateTime(value) {
+  const date = parseUtcDate(value);
+  return date.toLocaleString(LOCALE, {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }

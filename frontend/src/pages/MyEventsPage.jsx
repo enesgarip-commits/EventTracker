@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { listEventsRequest, listGroupsRequest } from '../api/client';
 import AppHeader from '../components/AppHeader';
+import StatusBadge from '../components/StatusBadge';
 import {
   ClockIcon,
   PencilIcon,
@@ -18,13 +19,6 @@ const PERIODS = [
   { value: '2weeks', label: '2 weeks' },
   { value: 'month', label: '1 month' },
 ];
-
-const STATUS_LABELS = {
-  ON_TIME: 'On time',
-  DELAYED: 'Delayed',
-  MOVED: 'Moved',
-  CANCELED: 'Canceled',
-};
 
 // FR-19: the last period and group choice is remembered on this device.
 const FILTERS_KEY = 'eventtracker_event_filters';
@@ -182,20 +176,42 @@ export default function MyEventsPage() {
 function EventCard({ event, day }) {
   const canceled = event.status === 'CANCELED';
   const status = event.status.toLowerCase();
+  const change = event.latest_change;
+  const oldValues = change?.old_values ?? {};
+
+  const timeChanged = Boolean(oldValues.start_at || oldValues.end_at);
+  const oldTimeRange = timeChanged
+    ? formatTimeRange(
+        oldValues.start_at ?? event.start_at,
+        oldValues.end_at ?? event.end_at,
+        day
+      )
+    : null;
+  const currentTimeRange = formatTimeRange(event.start_at, event.end_at, day);
+  const oldLocation = oldValues.location ?? null;
+
   return (
     <li
       className={`card event-card event-${status}${canceled ? ' event-canceled' : ''}`}
     >
       <div className="event-top">
-        <strong className="event-title">{event.title}</strong>
-        <span className={`status-badge status-${status}`}>
-          {STATUS_LABELS[event.status]}
-        </span>
+        <Link to={`/events/${event.id}`} className="event-title-link">
+          <strong className="event-title">{event.title}</strong>
+        </Link>
+        <StatusBadge status={event.status} />
       </div>
       <ul className="event-meta">
         <li>
           <ClockIcon />
-          {formatTimeRange(event.start_at, event.end_at, day)}
+          {oldTimeRange ? (
+            <span className="changed-value">
+              <del className="old-value">{oldTimeRange}</del>
+              <span aria-hidden="true">→</span>
+              <strong>{currentTimeRange}</strong>
+            </span>
+          ) : (
+            currentTimeRange
+          )}
           {event.series_id && (
             <span className="weekly-tag">
               <RepeatIcon size={14} />
@@ -205,19 +221,38 @@ function EventCard({ event, day }) {
         </li>
         <li>
           <PinIcon />
-          {event.location}
+          {oldLocation ? (
+            <span className="changed-value">
+              <del className="old-value">{oldLocation}</del>
+              <span aria-hidden="true">→</span>
+              <strong>{event.location}</strong>
+            </span>
+          ) : (
+            event.location
+          )}
         </li>
         <li>
           <UsersIcon />
           {event.group_name}
         </li>
       </ul>
-      {event.can_edit && (
-        <Link to={`/events/${event.id}/edit`} className="event-edit">
-          <PencilIcon size={16} />
-          Edit or cancel
-        </Link>
+      {change?.reason && (
+        <p className="change-reason">
+          “{change.reason}”
+          {change.changed_by && <span> — {change.changed_by}</span>}
+        </p>
       )}
+      <div className="event-card-actions">
+        <Link to={`/events/${event.id}`} className="event-edit">
+          {change ? 'Details & history' : 'Details'}
+        </Link>
+        {event.can_edit && (
+          <Link to={`/events/${event.id}/edit`} className="event-edit">
+            <PencilIcon size={16} />
+            Edit or cancel
+          </Link>
+        )}
+      </div>
     </li>
   );
 }
