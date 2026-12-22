@@ -1,11 +1,11 @@
 """GroupRouter: /groups endpoints (SDD CD-2). Holds no business rules itself;
 it translates HTTP <-> GroupService calls and service errors -> status codes."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.dependencies import current_user, get_group_service
 from app.models import User
-from app.schemas import GroupIn, GroupOut, JoinIn, MemberOut, RoleIn
+from app.schemas import GroupIn, GroupOut, JoinIn, MemberOut, MembershipIn, RoleIn
 from app.services.group_service import (
     GroupNotFound,
     GroupService,
@@ -110,3 +110,29 @@ def set_member_role(
     except tuple(MANAGE_ERRORS) as exc:
         raise HTTPException(MANAGE_ERRORS[type(exc)], str(exc)) from exc
     return MemberOut.from_membership(membership)
+
+
+@router.patch("/{group_id}/membership", response_model=GroupOut)
+def update_my_membership(
+    group_id: int,
+    body: MembershipIn,
+    user: User = Depends(current_user),
+    groups: GroupService = Depends(get_group_service),
+) -> GroupOut:
+    try:
+        return GroupOut.from_membership(groups.set_muted(user, group_id, body.muted))
+    except GroupNotFound as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+
+
+@router.delete("/{group_id}/membership", status_code=status.HTTP_204_NO_CONTENT)
+def leave_group(
+    group_id: int,
+    user: User = Depends(current_user),
+    groups: GroupService = Depends(get_group_service),
+) -> Response:
+    try:
+        groups.leave(user, group_id)
+    except tuple(MANAGE_ERRORS) as exc:
+        raise HTTPException(MANAGE_ERRORS[type(exc)], str(exc)) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

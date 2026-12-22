@@ -1,4 +1,4 @@
-"""GroupService: create, join, read and manage groups (SDD CD-2; FR-5 to FR-9)."""
+"""GroupService: create, join, read, manage and leave groups (SDD CD-2; FR-5 to FR-10)."""
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -123,6 +123,30 @@ class GroupService:
         self._db.commit()
         return target
 
+    def set_muted(self, user: User, group_id: int, muted: bool) -> Membership:
+        """FR-10: a muted member still sees the group's events but gets no alerts."""
+        membership = self.get_for(user, group_id)
+        if muted:
+            membership.mute()
+        else:
+            membership.unmute()
+        self._db.commit()
+        return membership
+
+    def leave(self, user: User, group_id: int) -> None:
+        """FR-10: leaving removes the group's events from My Events and stops alerts.
+
+        The last organizer must hand over the role first (FR-9). A user who is
+        the group's only member takes the group with them.
+        """
+        membership = self.get_for(user, group_id)
+        if self._is_only_member(membership):
+            self._db.delete(membership.group)
+        else:
+            self.ensure_other_organizer(membership)
+            self._db.delete(membership)
+        self._db.commit()
+
     def ensure_other_organizer(self, membership: Membership) -> None:
         """FR-9: a group always keeps at least one organizer."""
         if membership.role != Role.ORGANIZER:
@@ -147,13 +171,7 @@ class GroupService:
         """
         solo_groups, blocked = [], []
         for membership in self.list_for(user):
-            other_member = self._db.scalar(
-                select(Membership.id).where(
-                    Membership.group_id == membership.group_id,
-                    Membership.id != membership.id,
-                )
-            )
-            if other_member is None:
+            if self._is_only_member(membership):
                 solo_groups.append(membership.group)
                 continue
             try:
@@ -167,6 +185,15 @@ class GroupService:
             )
         for group in solo_groups:
             self._db.delete(group)
+
+    def _is_only_member(self, membership: Membership) -> bool:
+        other = self._db.scalar(
+            select(Membership.id).where(
+                Membership.group_id == membership.group_id,
+                Membership.id != membership.id,
+            )
+        )
+        return other is None
 
     def _require_organizer(self, user: User, group_id: int) -> Membership:
         membership = self.get_for(user, group_id)
