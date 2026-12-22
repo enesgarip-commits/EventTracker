@@ -38,6 +38,12 @@ function formatErrorDetail(detail) {
   return 'Invalid request';
 }
 
+let onSessionExpired = () => {};
+
+export function setSessionExpiredHandler(handler) {
+  onSessionExpired = handler;
+}
+
 async function request(path, options = {}) {
   const token = getStoredToken();
   const headers = {
@@ -55,6 +61,13 @@ async function request(path, options = {}) {
 
   if (response.status === 204) {
     return null;
+  }
+
+  // The session expired or the token was revoked: log out, which sends the
+  // user to the log-in page. A 401 without a token is a wrong password.
+  if (response.status === 401 && token) {
+    setStoredToken(null);
+    onSessionExpired();
   }
 
   const data = await response.json().catch(() => null);

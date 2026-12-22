@@ -3,6 +3,7 @@ import {
   getMeRequest,
   getStoredToken,
   loginRequest,
+  setSessionExpiredHandler,
   setStoredToken,
   signupRequest,
 } from '../api/client';
@@ -12,6 +13,11 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(() => Boolean(getStoredToken()));
+
+  // Any request that gets a 401 for our token logs the user out (#8).
+  useEffect(() => {
+    setSessionExpiredHandler(() => setUser(null));
+  }, []);
 
   useEffect(() => {
     const token = getStoredToken();
