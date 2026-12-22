@@ -363,18 +363,27 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
   return (
     <li className="card">
       <div className="group-row">
-        <strong>{group.name}</strong>
-        <div className="badge-row">
-          {group.muted && (
-            <span className="role-badge role-muted">
-              <BellOffIcon size={13} />
-              Muted
-            </span>
-          )}
-          <span className={`role-badge role-${group.role.toLowerCase()}`}>
-            {isOrganizer ? 'Organizer' : 'Member'}
+        <strong className="group-name">{group.name}</strong>
+        <span
+          className={`role-badge group-role role-${group.role.toLowerCase()}`}
+        >
+          {isOrganizer ? 'Organizer' : 'Member'}
+        </span>
+        <button
+          type="button"
+          className={`mute-toggle${group.muted ? ' mute-toggle-muted' : ''}`}
+          aria-pressed={group.muted}
+          title={
+            group.muted ? 'Click to unmute alerts' : 'Click to mute alerts'
+          }
+          disabled={muting}
+          onClick={handleToggleMute}
+        >
+          {group.muted ? <BellOffIcon size={15} /> : <BellIcon size={15} />}
+          <span>
+            {muting ? 'Saving…' : group.muted ? 'Muted' : 'Alerts on'}
           </span>
-        </div>
+        </button>
       </div>
 
       {error && (
@@ -388,60 +397,12 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
         </p>
       )}
 
-      <div className="group-actions">
-        {isOrganizer && (
+      {isOrganizer && (
+        <div className="group-actions">
           <Link to={`/events/new?group=${group.id}`} className="btn-secondary">
             <PlusIcon size={16} />
             New event
           </Link>
-        )}
-        <button
-          type="button"
-          className="btn-secondary"
-          disabled={muting}
-          onClick={handleToggleMute}
-        >
-          {group.muted ? <BellIcon size={16} /> : <BellOffIcon size={16} />}
-          {muting ? 'Saving…' : group.muted ? 'Unmute alerts' : 'Mute alerts'}
-        </button>
-        {!confirmLeave && (
-          <button
-            type="button"
-            className="btn-danger-outline"
-            onClick={() => {
-              setError('');
-              setConfirmLeave(true);
-            }}
-          >
-            Leave group
-          </button>
-        )}
-      </div>
-
-      {confirmLeave && (
-        <div className="inline-confirm" role="region" aria-label="Leave group">
-          <p>
-            Leave <strong>{group.name}</strong>? Its events will disappear from
-            My Events and you will stop receiving alerts.
-          </p>
-          <div className="form-actions">
-            <button
-              type="button"
-              className="btn-danger"
-              disabled={leaving}
-              onClick={handleLeave}
-            >
-              {leaving ? 'Leaving…' : 'Yes, leave group'}
-            </button>
-            <button
-              type="button"
-              className="btn-secondary"
-              disabled={leaving}
-              onClick={() => setConfirmLeave(false)}
-            >
-              Cancel
-            </button>
-          </div>
         </div>
       )}
 
@@ -539,6 +500,50 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
           )}
         </details>
       )}
+
+      <div className="group-footer">
+        {!confirmLeave ? (
+          <button
+            type="button"
+            className="btn-danger-outline btn-compact"
+            onClick={() => {
+              setError('');
+              setConfirmLeave(true);
+            }}
+          >
+            Leave group
+          </button>
+        ) : (
+          <div
+            className="inline-confirm group-leave-confirm"
+            role="region"
+            aria-label="Leave group"
+          >
+            <p>
+              Leave <strong>{group.name}</strong>? Its events will disappear
+              from My Events and you will stop receiving alerts.
+            </p>
+            <div className="form-actions">
+              <button
+                type="button"
+                className="btn-danger"
+                disabled={leaving}
+                onClick={handleLeave}
+              >
+                {leaving ? 'Leaving…' : 'Yes, leave group'}
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={leaving}
+                onClick={() => setConfirmLeave(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
     </li>
   );
 }
