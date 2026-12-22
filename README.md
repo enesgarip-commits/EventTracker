@@ -24,26 +24,47 @@ frontend/    React 18 + Vite
 docs/        D1–D4 documents and diagrams
 ```
 
-## Running the Backend
+## Setup from a fresh clone
+You need **Python 3.11+**, **Node.js 20+** and **Git**. Check with `python --version` (`python3` on macOS/Linux), `node --version` and `git --version`.
+
+### 1. Backend (terminal 1)
 ```bash
-cd backend
+git clone https://github.com/enesgarip-commits/EventTracker.git
+cd EventTracker/backend
 python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
+```
+Activate the virtual environment. Do this again in every new terminal:
+- **Windows PowerShell:** `.venv\Scripts\Activate.ps1`. If it says running scripts is disabled, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, then try again.
+- **Windows Command Prompt:** `.venv\Scripts\activate.bat`
+- **macOS / Linux:** `source .venv/bin/activate`
+
+Then install, configure and start:
+```bash
 pip install -r requirements.txt
-cp .env.example .env
-python -c "import secrets; print(secrets.token_urlsafe(32))"   # paste the output as JWT_SECRET in .env
+cp .env.example .env                  # Command Prompt: copy .env.example .env
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+Open `backend/.env` and replace `change-me-to-a-long-random-string` with the printed value. The server refuses to start with the placeholder. Then:
+```bash
 uvicorn app.main:app --reload
 ```
 Open http://127.0.0.1:8000/docs to try the API.
 
-## Running the Frontend
-Requires Node.js 20+ and the backend running on port `8000` (Vite proxies `/api` to `http://127.0.0.1:8000`).
+### 2. Frontend (terminal 2)
 ```bash
-cd frontend
+cd EventTracker/frontend
 npm install
 npm run dev
 ```
-On Windows PowerShell with script execution restricted, use `npm.cmd` instead of `npm`.
+Open http://localhost:5173. Vite forwards every `/api` request to the backend on port 8000, so the backend must be running. On Windows PowerShell with script execution restricted, use `npm.cmd` instead of `npm`.
+
+### 3. Open it from a phone on the same Wi-Fi
+`npm run dev` also prints a **Network** address, such as `http://192.168.1.15:5173`. Open that address on a phone connected to the same Wi-Fi as the laptop.
+- The phone only talks to Vite on port 5173. Vite passes `/api` on to the backend on the same laptop, so the backend stays on `127.0.0.1` and needs no `--host 0.0.0.0` and no CORS settings.
+- **Windows:** the first time, Windows Defender Firewall asks whether Node.js may communicate on networks. Allow **Private networks**. If you clicked Cancel, allow Node.js under *Windows Security → Firewall & network protection → Allow an app through firewall*.
+- **macOS:** allow incoming connections for `node` if asked.
+- The network must be marked Private (Windows) and must not isolate clients. Campus and guest Wi-Fi often block devices from reaching each other; a phone hotspot works instead.
+- Invite links use the address the organizer opened the app with, so share them from the Network address, not from `localhost`.
 
 ## Demo Data
 Fill the database with demo users, groups and events (run from `backend/`):
