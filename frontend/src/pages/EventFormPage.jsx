@@ -227,6 +227,10 @@ function EditEvent({ eventId }) {
   const newStatus = statusChoice || suggested;
   const nothingToSave =
     Object.keys(changes).length === 0 && newStatus === event.status;
+  // FR-22: title/description-only edits do not notify members.
+  const willNotify =
+    Boolean(changes.start_at || changes.end_at || changes.location) ||
+    newStatus !== event.status;
   const notify = event.members_to_notify;
 
   function handleChange(name, value) {
@@ -294,9 +298,14 @@ function EditEvent({ eventId }) {
             placeholder="e.g. The room is taken"
           />
         </label>
-        {!nothingToSave && (
+        {!nothingToSave && willNotify && (
           <p className="notify-note" role="status">
             Saving will notify {notify} {notify === 1 ? 'member' : 'members'}.
+          </p>
+        )}
+        {!nothingToSave && !willNotify && (
+          <p className="events-empty" role="status">
+            Title and description edits do not notify members.
           </p>
         )}
         <div className="form-actions">
