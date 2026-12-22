@@ -19,8 +19,11 @@ import {
   emptyFields,
   eventFromFields,
   fieldsFromEvent,
+  lastWeeklyDate,
+  repeatError,
   suggestedStatus,
   timeError,
+  weeklyCount,
 } from '../utils/eventForm';
 
 // /events/new creates an event; /events/:eventId/edit changes or cancels one
@@ -86,6 +89,7 @@ function NewEvent() {
   const [groups, setGroups] = useState(null);
   const [groupId, setGroupId] = useState(searchParams.get('group') ?? '');
   const [fields, setFields] = useState(emptyFields);
+  const [repeat, setRepeat] = useState({ weekly: false, until: '' });
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -103,7 +107,10 @@ function NewEvent() {
     setError('');
     setSubmitting(true);
     try {
-      await createEventRequest(chosenGroup.id, eventFromFields(fields));
+      await createEventRequest(chosenGroup.id, {
+        ...eventFromFields(fields),
+        repeat_weekly_until: repeat.weekly ? repeat.until : null,
+      });
       navigate('/events');
     } catch (err) {
       setError(err.message);
@@ -146,11 +153,15 @@ function NewEvent() {
               setFields((f) => ({ ...f, [name]: value }))
             }
           />
+          <WeeklyRepeat fields={fields} repeat={repeat} onChange={setRepeat} />
           <div className="form-actions">
             <button
               type="submit"
               className="btn-primary"
-              disabled={submitting || Boolean(timeError(fields))}
+              disabled={
+                submitting ||
+                Boolean(timeError(fields) || repeatError(fields, repeat))
+              }
             >
               {submitting ? 'Creating…' : 'Create event'}
             </button>
@@ -170,6 +181,7 @@ function EditEvent({ eventId }) {
   const [fields, setFields] = useState(emptyFields);
   const [timesTouched, setTimesTouched] = useState(false);
   const [statusChoice, setStatusChoice] = useState('');
+  const [scope, setScope] = useState('THIS_EVENT');
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -232,6 +244,7 @@ function EditEvent({ eventId }) {
       await updateEventRequest(event.id, {
         ...changes,
         ...(statusChoice && { status: statusChoice }),
+        scope,
         ...(reason.trim() && { reason: reason.trim() }),
       });
       navigate('/events');
@@ -255,6 +268,9 @@ function EditEvent({ eventId }) {
           <strong>{STATUS_LABELS[event.status]}</strong>
         </p>
         <EventFields fields={fields} onChange={handleChange} />
+        {event.series_id && (
+          <ScopeChoice name="edit-scope" value={scope} onChange={setScope} />
+        )}
         <label className="field">
           <span>Status</span>
           <select
@@ -304,6 +320,7 @@ function EditEvent({ eventId }) {
 // FR-15: canceling needs a second, explicit step.
 function CancelEvent({ event, onCanceled }) {
   const [confirming, setConfirming] = useState(false);
+  const [scope, setScope] = useState('THIS_EVENT');
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -320,7 +337,7 @@ function CancelEvent({ event, onCanceled }) {
     setError('');
     setSubmitting(true);
     try {
-      await cancelEventRequest(event.id, reason.trim());
+      await cancelEventRequest(event.id, reason.trim(), scope);
       onCanceled();
     } catch (err) {
       setError(err.message);
@@ -359,6 +376,9 @@ function CancelEvent({ event, onCanceled }) {
           {error}
         </p>
       )}
+      {event.series_id && (
+        <ScopeChoice name="cancel-scope" value={scope} onChange={setScope} />
+      )}
       <label className="field">
         <span>Reason (optional)</span>
         <input
@@ -385,5 +405,80 @@ function CancelEvent({ event, onCanceled }) {
         </button>
       </div>
     </section>
+  );
+}
+
+// FR-17: "Repeat weekly" with the date of the last event (max 16 events).
+function WeeklyRepeat({ fields, repeat, onChange }) {
+  const error = repeatError(fields, repeat);
+  const count = weeklyCount(fields.date, repeat.until);
+  const weekday =
+    fields.date &&
+    new Date(`${fields.date}T12:00`).toLocaleDateString('en-GB', {
+      weekday: 'long',
+    });
+
+  return (
+    <div className="repeat-field">
+      <label className="checkbox-field">
+        <input
+          type="checkbox"
+          checked={repeat.weekly}
+          onChange={(e) => onChange({ ...repeat, weekly: e.target.checked })}
+        />
+        <span>Repeat weekly</span>
+      </label>
+      {repeat.weekly && (
+        <>
+          <label className="field">
+            <span>Last event on</span>
+            <input
+              type="date"
+              required
+              min={fields.date || undefined}
+              max={fields.date ? lastWeeklyDate(fields.date) : undefined}
+              value={repeat.until}
+              onChange={(e) => onChange({ ...repeat, until: e.target.value })}
+            />
+          </label>
+          {error ? (
+            <p className="field-error" role="alert">
+              {error}
+            </p>
+          ) : (
+            count > 0 && (
+              <p className="events-empty">
+                Creates {count} {count === 1 ? 'event' : 'events'}, every{' '}
+                {weekday}.
+              </p>
+            )
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+// FR-17: for an event in a weekly series, ask which events a change is for.
+function ScopeChoice({ name, value, onChange }) {
+  return (
+    <fieldset className="scope-choice">
+      <legend>This is a weekly event. Change:</legend>
+      {[
+        ['THIS_EVENT', 'This event only'],
+        ['THIS_AND_FUTURE', 'This and all future events'],
+      ].map(([option, label]) => (
+        <label key={option} className="checkbox-field">
+          <input
+            type="radio"
+            name={name}
+            value={option}
+            checked={value === option}
+            onChange={() => onChange(option)}
+          />
+          <span>{label}</span>
+        </label>
+      ))}
+    </fieldset>
   );
 }

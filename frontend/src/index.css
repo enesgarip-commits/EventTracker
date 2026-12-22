@@ -530,3 +530,36 @@ body {
 .danger-zone {
   border-color: #fca5a5;
 }
+
+/* Weekly events (FR-17) */
+.repeat-field {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.checkbox-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.checkbox-field input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+
+.scope-choice {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+}
+
+.scope-choice legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
