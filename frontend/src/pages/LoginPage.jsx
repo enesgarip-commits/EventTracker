@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { LogoMark } from '../components/Icons';
 import { useAuth } from '../context/AuthContext';
 import { afterLoginPath } from '../utils/afterLogin';
 
@@ -29,6 +30,10 @@ export default function LoginPage() {
 
   return (
     <main className="auth-page">
+      <Link to="/" className="auth-brand">
+        <LogoMark />
+        <span>EventTracker</span>
+      </Link>
       <section className="auth-card" aria-labelledby="login-heading">
         <h1 id="login-heading" className="auth-title">
           Log in
@@ -64,14 +69,18 @@ export default function LoginPage() {
             />
           </label>
 
-          <button type="submit" className="btn-primary" disabled={submitting}>
-            {submitting ? 'Logging in…' : 'log in'}
+          <button
+            type="submit"
+            className="btn-primary btn-block"
+            disabled={submitting}
+          >
+            {submitting ? 'Logging in…' : 'Log in'}
           </button>
         </form>
 
         <div className="auth-footer">
           <Link to="/signup" state={location.state} className="text-link">
-            sign up
+            Sign up
           </Link>
           <Link to="/" className="muted-link">
             Back
