@@ -1,6 +1,7 @@
 """API tests for the events endpoints, through real HTTP requests."""
 
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 
 import pytest
 
@@ -335,3 +336,80 @@ def test_canceled_event_cannot_change(client, ayse, practice):
 
 def test_member_cannot_cancel(client, mehmet, practice):
     assert client.post(f"/events/{practice['id']}/cancel", headers=mehmet).status_code == 403
+
+
+# ---------------- weekly series (FR-17) ----------------
+
+
+def create_weekly(client, headers, group_id, weeks: int):
+    first_day = (datetime.now(UTC) + timedelta(hours=24 + 3)).date()  # local date
+    until = (first_day + timedelta(weeks=weeks)).isoformat()
+    return create(client, headers, group_id, repeat_weekly_until=until)
+
+
+def test_weekly_event_lists_every_occurrence(client, ayse, mehmet, chess):
+    response = create_weekly(client, ayse, chess["id"], weeks=3)
+
+    assert response.status_code == 201
+    series_id = response.json()["series_id"]
+    assert series_id is not None
+    listed = client.get("/events?period=month", headers=mehmet).json()
+    assert [e["series_id"] for e in listed] == [series_id] * 4
+    starts = [parse(e["start_at"]) for e in listed]
+    assert {b - a for a, b in pairwise(starts)} == {timedelta(weeks=1)}
+
+
+def test_single_event_has_no_series(client, practice):
+    assert practice["series_id"] is None
+
+
+def test_more_than_16_weeks_is_422(client, ayse, chess):
+    response = create_weekly(client, ayse, chess["id"], weeks=16)
+
+    assert response.status_code == 422
+    assert "at most 16" in response.json()["detail"]
+
+
+def test_edit_all_future_over_http(client, ayse, mehmet, chess):
+    first = create_weekly(client, ayse, chess["id"], weeks=2).json()
+    listed = client.get("/events?period=month", headers=ayse).json()
+    second_id = listed[1]["id"]
+
+    response = client.patch(
+        f"/events/{second_id}",
+        json={"location": "Hall A", "scope": "THIS_AND_FUTURE"},
+        headers=ayse,
+    )
+
+    assert response.status_code == 200
+    locations = [e["location"] for e in client.get("/events?period=month", headers=mehmet).json()]
+    assert locations == ["Room 204", "Hall A", "Hall A"]
+    assert client.get(f"/events/{first['id']}", headers=ayse).json()["history"] == []
+
+
+def test_cancel_all_future_over_http(client, ayse, chess):
+    first = create_weekly(client, ayse, chess["id"], weeks=2).json()
+
+    response = client.post(
+        f"/events/{first['id']}/cancel", json={"scope": "THIS_AND_FUTURE"}, headers=ayse
+    )
+
+    assert response.status_code == 200
+    statuses = {e["status"] for e in client.get("/events?period=month", headers=ayse).json()}
+    assert statuses == {"CANCELED"}
+
+
+def test_all_future_on_single_event_is_422(client, ayse, practice):
+    response = client.patch(
+        f"/events/{practice['id']}",
+        json={"title": "x", "scope": "THIS_AND_FUTURE"},
+        headers=ayse,
+    )
+    assert response.status_code == 422
+
+
+def test_unknown_scope_is_422(client, ayse, practice):
+    response = client.patch(
+        f"/events/{practice['id']}", json={"title": "x", "scope": "ALL"}, headers=ayse
+    )
+    assert response.status_code == 422

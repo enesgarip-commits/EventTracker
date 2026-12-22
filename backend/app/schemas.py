@@ -4,7 +4,7 @@ FastAPI validates every request against these classes and answers
 422 Unprocessable Entity when a field is missing or has the wrong type.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated
 
 from pydantic import (
@@ -17,7 +17,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.models import Event, EventChange, EventStatus, Membership, Role
+from app.models import ChangeScope, Event, EventChange, EventStatus, Membership, Role
 
 
 class SignupIn(BaseModel):
@@ -87,13 +87,18 @@ Reason = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)
 
 
 class EventIn(BaseModel):
-    """FR-11, FR-12: a new event; it always starts On Time."""
+    """FR-11, FR-12: a new event; it always starts On Time.
+
+    FR-17: with `repeat_weekly_until` (a local date) the event repeats every
+    week up to and including that date, at most 16 times.
+    """
 
     title: Title
     location: Location
     start_at: UtcDatetime
     end_at: UtcDatetime
     description: Description | None = None
+    repeat_weekly_until: date | None = None
 
     @model_validator(mode="after")
     def end_after_start(self) -> "EventIn":
@@ -106,7 +111,9 @@ class EventPatchIn(BaseModel):
     """FR-13, FR-14: only the fields that are sent change.
 
     `status` overrides the suggested one (Delayed for a new time, Moved for
-    a new place). `reason` is shown to members with the change.
+    a new place). `reason` is shown to members with the change. For an event
+    in a weekly series, `scope` THIS_AND_FUTURE also changes the later
+    occurrences (FR-17).
     """
 
     title: Title | None = None
@@ -116,6 +123,7 @@ class EventPatchIn(BaseModel):
     description: Description | None = None
     status: EventStatus | None = None
     reason: Reason | None = None
+    scope: ChangeScope = ChangeScope.THIS_EVENT
 
     @model_validator(mode="after")
     def required_fields_not_cleared(self) -> "EventPatchIn":
@@ -131,6 +139,7 @@ class EventPatchIn(BaseModel):
 
 class CancelIn(BaseModel):
     reason: Reason | None = None
+    scope: ChangeScope = ChangeScope.THIS_EVENT
 
 
 class ChangeOut(BaseModel):
@@ -158,6 +167,7 @@ class EventOut(BaseModel):
     uid: str
     group_id: int
     group_name: str
+    series_id: int | None
     title: str
     description: str | None
     location: str
@@ -179,6 +189,7 @@ class EventOut(BaseModel):
             uid=event.uid,
             group_id=event.group_id,
             group_name=event.group.name,
+            series_id=event.series_id,
             title=event.title,
             description=event.description,
             location=event.location,
