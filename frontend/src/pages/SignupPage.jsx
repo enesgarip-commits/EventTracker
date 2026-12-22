@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { afterLoginPath } from '../utils/afterLogin';
 
 function validatePassword(password) {
   if (password.length < 8) {
@@ -15,6 +16,7 @@ function validatePassword(password) {
 export default function SignupPage() {
   const { signup } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -35,7 +37,7 @@ export default function SignupPage() {
     setSubmitting(true);
     try {
       await signup(name.trim(), email.trim(), password);
-      navigate('/events', { replace: true });
+      navigate(afterLoginPath(location), { replace: true });
     } catch (err) {
       setError(err.message || 'Unable to sign up.');
     } finally {
@@ -101,7 +103,7 @@ export default function SignupPage() {
         </form>
 
         <div className="auth-footer">
-          <Link to="/login" className="text-link">
+          <Link to="/login" state={location.state} className="text-link">
             log in
           </Link>
           <Link to="/" className="muted-link">
