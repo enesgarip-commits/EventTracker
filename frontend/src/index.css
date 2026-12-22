@@ -144,6 +144,7 @@ body {
 }
 
 .field input,
+.field textarea,
 .field select {
   min-height: 44px;
   padding: 10px 12px;
@@ -435,4 +436,97 @@ body {
 
 .empty-state .btn-primary {
   text-decoration: none;
+}
+
+/* Event form (US-07 to US-09) */
+.event-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Phones: date on its own row, start and end side by side. */
+.time-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.time-fields .field:first-child {
+  grid-column: 1 / -1;
+}
+
+.time-fields input {
+  min-width: 0;
+}
+
+@media (min-width: 480px) {
+  .time-fields {
+    grid-template-columns: 1.4fr 1fr 1fr;
+  }
+
+  .time-fields .field:first-child {
+    grid-column: auto;
+  }
+}
+
+.field textarea {
+  font-family: inherit;
+  resize: vertical;
+}
+
+.field-error {
+  margin: -6px 0 0;
+  color: #b91c1c;
+  font-size: 0.9rem;
+}
+
+.notify-note {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background-color: #eff6ff;
+  color: #1e40af;
+}
+
+.form-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.new-event-btn {
+  margin-bottom: 12px;
+  text-decoration: none;
+}
+
+.btn-danger,
+.btn-danger-outline {
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-danger {
+  border: none;
+  background-color: #b91c1c;
+  color: #ffffff;
+}
+
+.btn-danger:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn-danger-outline {
+  border: 1px solid #fca5a5;
+  background-color: #ffffff;
+  color: #b91c1c;
+}
+
+.danger-zone {
+  border-color: #fca5a5;
 }

@@ -100,6 +100,11 @@ export default function MyEventsPage() {
 
       {groups?.length > 0 && (
         <>
+          {groups.some((g) => g.role === 'ORGANIZER') && (
+            <Link to="/events/new" className="btn-primary new-event-btn">
+              New event
+            </Link>
+          )}
           <div className="event-filters">
             <label className="field">
               <span>Period</span>
@@ -168,6 +173,11 @@ function EventCard({ event, day }) {
         {event.group_name}
       </p>
       <p className="event-meta">{event.location}</p>
+      {event.can_edit && (
+        <Link to={`/events/${event.id}/edit`} className="text-link">
+          Edit or cancel
+        </Link>
+      )}
     </li>
   );
 }
