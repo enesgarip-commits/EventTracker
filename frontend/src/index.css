@@ -1129,7 +1129,7 @@ a {
 }
 
 /* ---------------------------------------------------------------------------
-   What changed on event cards (US-12, FR-20)
+   What changed, event details and change history (US-08, US-12, FR-16, FR-20)
    ------------------------------------------------------------------------- */
 .event-title-link {
   color: inherit;
@@ -1139,6 +1139,18 @@ a {
 .event-title-link:hover {
   color: var(--blue-700);
   text-decoration: underline;
+}
+
+.event-detail-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.event-canceled .event-detail-title {
+  color: var(--gray-500);
+  text-decoration: line-through;
 }
 
 .changed-value {
@@ -1173,4 +1185,51 @@ a {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.event-description {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--gray-100);
+  color: var(--gray-700);
+  white-space: pre-wrap;
+}
+
+.history-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-item {
+  margin-bottom: 12px;
+}
+
+.history-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.history-header time {
+  color: var(--gray-500);
+  font-size: 0.85rem;
+}
+
+.history-diffs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.93rem;
+}
+
+.diff-label {
+  color: var(--gray-600);
+  font-weight: 600;
 }
