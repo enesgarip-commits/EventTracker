@@ -670,12 +670,93 @@ a {
 
 .role-badge,
 .status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   flex-shrink: 0;
   padding: 3px 10px;
   border-radius: 999px;
   font-size: 0.78rem;
   font-weight: 700;
   letter-spacing: 0.01em;
+}
+
+.badge-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.role-muted {
+  background-color: var(--amber-bg);
+  color: var(--amber);
+}
+
+.group-feedback {
+  margin: 12px 0 0;
+}
+
+.group-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.inline-confirm {
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid var(--gray-200);
+  border-radius: var(--radius-sm);
+  background-color: var(--gray-50);
+}
+
+.inline-confirm p {
+  margin: 0 0 10px;
+  color: var(--gray-700);
+  font-size: 0.93rem;
+}
+
+.regen-section {
+  margin-top: 14px;
+}
+
+.member-list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.member-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--gray-100);
+}
+
+.member-row:first-child {
+  padding-top: 4px;
+  border-top: none;
+}
+
+.member-info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.btn-compact {
+  min-height: 44px;
+  padding: 6px 12px;
+  font-size: 0.85rem;
 }
 
 .role-organizer {
