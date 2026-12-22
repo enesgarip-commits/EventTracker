@@ -1,10 +1,11 @@
 """Unit tests for EventService (FR-11 to FR-20)."""
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from itertools import pairwise
 
 import pytest
 
-from app.models import EventChange, EventStatus, Membership, Role, User
+from app.models import ChangeScope, EventChange, EventStatus, Membership, Role, User
 from app.security import RateLimiter
 from app.services.event_service import (
     EventClosed,
@@ -344,3 +345,136 @@ def test_get_for_returns_membership(events, mehmet, practice):
 def test_get_for_missing_event(events, mehmet):
     with pytest.raises(EventNotFound):
         events.get_for(mehmet, 999)
+
+
+# ---------------- weekly series (FR-17) ----------------
+
+FIRST_DAY = date(2026, 12, 17)  # draft() starts Thursday 17 Dec, 12:00 in Turkey
+FIRST_START = NOW + timedelta(hours=24)
+
+
+def weekly(events, ayse, chess, weeks: int = 4):
+    """A weekly practice from 17 Dec, `weeks` weeks after the first one."""
+    until = FIRST_DAY + timedelta(weeks=weeks)
+    first = events.create(ayse, chess.id, draft(repeat_weekly_until=until))
+    return first.series.occurrences
+
+
+def history_scopes(event):
+    return [change.scope for change in event.history]
+
+
+def test_weekly_event_creates_one_occurrence_per_week(events, ayse, chess):
+    occurrences = weekly(events, ayse, chess, weeks=4)
+
+    assert len(occurrences) == 5
+    gaps = {b.start_at - a.start_at for a, b in pairwise(occurrences)}
+    assert gaps == {timedelta(weeks=1)}
+    assert {o.end_at - o.start_at for o in occurrences} == {timedelta(hours=2)}
+    assert len({o.uid for o in occurrences}) == 5
+    assert occurrences[0].series.weekday == 3  # Thursday
+
+
+def test_repeat_until_the_first_day_makes_one_occurrence(events, ayse, chess):
+    assert len(weekly(events, ayse, chess, weeks=0)) == 1
+
+
+def test_series_has_at_most_16_occurrences(events, ayse, chess):
+    assert len(weekly(events, ayse, chess, weeks=15)) == 16
+
+    with pytest.raises(InvalidEvent, match="at most 16"):
+        weekly(events, ayse, chess, weeks=16)
+
+
+def test_repeat_end_before_first_day_is_invalid(events, ayse, chess):
+    with pytest.raises(InvalidEvent):
+        events.create(
+            ayse, chess.id, draft(repeat_weekly_until=FIRST_DAY - timedelta(days=1))
+        )
+
+
+def test_this_event_only_changes_one_occurrence(events, ayse, chess):
+    first, second, third = weekly(events, ayse, chess, weeks=2)
+
+    events.edit(ayse, second.id, {"location": "Hall A"})
+
+    assert [o.location for o in (first, second, third)] == ["Room 204", "Hall A", "Room 204"]
+    assert history_scopes(second) == [ChangeScope.THIS_EVENT]
+    assert third.history == []
+
+
+def test_all_future_changes_this_and_later_occurrences(events, ayse, chess):
+    first, second, third, fourth = weekly(events, ayse, chess, weeks=3)
+    later = second.start_at + timedelta(hours=1)
+
+    events.edit(
+        ayse,
+        second.id,
+        {"location": "Hall A", "start_at": later, "end_at": later + timedelta(hours=2)},
+        reason="New room",
+        scope=ChangeScope.THIS_AND_FUTURE,
+    )
+
+    assert first.location == "Room 204"
+    assert first.history == []
+    for o in (second, third, fourth):
+        assert o.location == "Hall A"
+        assert o.status == EventStatus.MOVED
+        assert o.sequence == 1
+        assert history_scopes(o) == [ChangeScope.THIS_AND_FUTURE]
+        assert o.history[0].reason == "New room"
+    # the times moved by one hour and stay a week apart
+    assert third.start_at - second.start_at == timedelta(weeks=1)
+    assert fourth.start_at == FIRST_START + timedelta(weeks=3, hours=1)
+
+
+def test_all_future_keeps_each_occurrence_status_when_only_title_changes(
+    events, ayse, chess
+):
+    first, second, third = weekly(events, ayse, chess, weeks=2)
+    events.edit(ayse, third.id, {"location": "Hall A"})  # third is now Moved
+
+    events.edit(ayse, second.id, {"title": "Blitz"}, scope=ChangeScope.THIS_AND_FUTURE)
+
+    assert [o.title for o in (first, second, third)] == ["Practice", "Blitz", "Blitz"]
+    assert [o.status for o in (second, third)] == [EventStatus.ON_TIME, EventStatus.MOVED]
+
+
+def test_all_future_skips_canceled_occurrences(events, ayse, chess):
+    first, second, third = weekly(events, ayse, chess, weeks=2)
+    events.cancel(ayse, second.id)
+
+    events.edit(ayse, first.id, {"title": "Blitz"}, scope=ChangeScope.THIS_AND_FUTURE)
+
+    assert [o.title for o in (first, second, third)] == ["Blitz", "Practice", "Blitz"]
+
+
+def test_one_save_records_the_edited_occurrence_first(db, events, ayse, chess):
+    """#21 queues the alerts of a series save from its first change only, so a
+    member gets one alert per save, not one per occurrence."""
+    _, second, third = weekly(events, ayse, chess, weeks=2)
+
+    events.edit(ayse, second.id, {"location": "Hall A"}, scope=ChangeScope.THIS_AND_FUTURE)
+
+    changes = db.query(EventChange).order_by(EventChange.id).all()
+    assert [c.event_id for c in changes] == [second.id, third.id]
+
+
+def test_cancel_all_future(events, ayse, chess):
+    first, second, third = weekly(events, ayse, chess, weeks=2)
+
+    events.cancel(ayse, second.id, "Exams", scope=ChangeScope.THIS_AND_FUTURE)
+
+    assert [o.status for o in (first, second, third)] == [
+        EventStatus.ON_TIME,
+        EventStatus.CANCELED,
+        EventStatus.CANCELED,
+    ]
+    assert third.history[0].reason == "Exams"
+
+
+def test_all_future_needs_a_series(events, ayse, practice):
+    with pytest.raises(InvalidEvent, match="weekly series"):
+        events.edit(ayse, practice.id, {"title": "x"}, scope=ChangeScope.THIS_AND_FUTURE)
+    with pytest.raises(InvalidEvent, match="weekly series"):
+        events.cancel(ayse, practice.id, scope=ChangeScope.THIS_AND_FUTURE)

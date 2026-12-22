@@ -6,7 +6,7 @@ Times are naive UTC everywhere in this module, the same as in the models.
 import enum
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -15,6 +15,7 @@ from app.models import (
     ChangeScope,
     Event,
     EventChange,
+    EventSeries,
     EventStatus,
     Membership,
     Role,
@@ -27,6 +28,7 @@ from app.services.group_service import GroupNotFound, NotOrganizer
 LOCAL_OFFSET = timedelta(hours=3)
 TIME_FIELDS = ("start_at", "end_at")
 EDITABLE_FIELDS = ("title", "description", "location", "start_at", "end_at")
+MAX_OCCURRENCES = 16  # FR-17: a weekly series covers at most 16 weeks
 
 
 class EventNotFound(Exception):
@@ -60,6 +62,8 @@ class EventDraft:
     start_at: datetime
     end_at: datetime
     description: str | None = None
+    # FR-17: repeat every week up to and including this (local) date.
+    repeat_weekly_until: date | None = None
 
 
 class EventService:
@@ -70,22 +74,40 @@ class EventService:
     # ---- create (FR-11, FR-12) --------------------------------------------
 
     def create(self, user: User, group_id: int, draft: EventDraft) -> Event:
-        """Organizers only. New events start On Time with sequence 0."""
+        """Organizers only. New events start On Time with sequence 0.
+
+        A weekly event becomes an EventSeries with one Event per week (FR-17);
+        the first occurrence is returned.
+        """
         self._require_organizer(user, group_id)
         self._check_times(draft.start_at, draft.end_at)
-        event = Event(
-            group_id=group_id,
-            title=draft.title,
-            description=draft.description,
-            location=draft.location,
-            start_at=draft.start_at,
-            end_at=draft.end_at,
-            status=EventStatus.ON_TIME,
-            sequence=0,
-        )
-        self._db.add(event)
+        starts = self._weekly_starts(draft)
+        series = None
+        if draft.repeat_weekly_until is not None:
+            series = EventSeries(
+                group_id=group_id,
+                weekday=(draft.start_at + LOCAL_OFFSET).weekday(),
+                first_date=draft.start_at,
+                until=datetime.combine(draft.repeat_weekly_until, datetime.min.time()),
+            )
+        length = draft.end_at - draft.start_at
+        occurrences = [
+            Event(
+                group_id=group_id,
+                series=series,
+                title=draft.title,
+                description=draft.description,
+                location=draft.location,
+                start_at=start,
+                end_at=start + length,
+                status=EventStatus.ON_TIME,
+                sequence=0,
+            )
+            for start in starts
+        ]
+        self._db.add_all(occurrences)
         self._db.commit()
-        return event
+        return occurrences[0]
 
     # ---- read --------------------------------------------------------------
 
@@ -132,17 +154,13 @@ class EventService:
 
     def can_edit(self, event: Event, role: Role | None) -> bool:
         """Organizers can change an event until it is canceled or over."""
-        return (
-            role == Role.ORGANIZER
-            and event.status != EventStatus.CANCELED
-            and event.end_at > self._clock()
-        )
+        return role == Role.ORGANIZER and self._is_open(event)
 
     def members_to_notify(self, event: Event) -> int:
         """FR-14: "Saving will notify N members" (muted members are skipped)."""
         return len(event.group.alert_recipients())
 
-    # ---- edit (FR-13, FR-14, FR-16) ----------------------------------------
+    # ---- edit (FR-13, FR-14, FR-16, FR-17) ---------------------------------
 
     def edit(
         self,
@@ -151,48 +169,110 @@ class EventService:
         changes: dict,
         reason: str | None = None,
         status: EventStatus | None = None,
+        scope: ChangeScope = ChangeScope.THIS_EVENT,
     ) -> Event:
         """Apply `changes` and record them in the event's history.
 
         A time change suggests Delayed and a location change suggests Moved;
         `status` overrides the suggestion. A request that changes nothing
         records nothing.
+
+        With THIS_AND_FUTURE the later open occurrences of the series change
+        too: they get the same title, place and description, and their times
+        move by the same amount, so they stay a week apart.
         """
         event = self._require_open_event(user, event_id)
         if status == EventStatus.CANCELED:
             raise InvalidEvent("Use cancel to cancel an event")
 
-        changed = {
-            name: value
-            for name, value in changes.items()
-            if name in EDITABLE_FIELDS and getattr(event, name) != value
-        }
-        start_at = changed.get("start_at", event.start_at)
-        end_at = changed.get("end_at", event.end_at)
-        if "start_at" in changed or "end_at" in changed:
-            self._check_times(start_at, end_at)
+        changed = self._diff(event, changes)
+        if any(name in changed for name in TIME_FIELDS):
+            self._check_times(
+                changed.get("start_at", event.start_at), changed.get("end_at", event.end_at)
+            )
+        shifts = {name: changed[name] - getattr(event, name) for name in TIME_FIELDS if name in changed}
+        same_values = {name: value for name, value in changed.items() if name not in TIME_FIELDS}
 
-        new_status = status or self._suggest_status(event, changed)
-        if new_status != event.status:
-            changed["status"] = new_status
-        if not changed:
-            return event
-
-        self._record(event, user, changed, reason)
+        for target in self._in_scope(event, scope):
+            target_changes = same_values | {
+                name: getattr(target, name) + shift for name, shift in shifts.items()
+            }
+            target_changed = self._diff(target, target_changes)
+            new_status = status or self._suggest_status(target, target_changed)
+            if new_status != target.status:
+                target_changed["status"] = new_status
+            if target_changed:
+                self._record(target, user, target_changed, reason, scope)
         self._db.commit()
         return event
 
-    # ---- cancel (FR-15) -----------------------------------------------------
+    # ---- cancel (FR-15, FR-17) ----------------------------------------------
 
-    def cancel(self, user: User, event_id: int, reason: str | None = None) -> Event:
+    def cancel(
+        self,
+        user: User,
+        event_id: int,
+        reason: str | None = None,
+        scope: ChangeScope = ChangeScope.THIS_EVENT,
+    ) -> Event:
         event = self._require_open_event(user, event_id)
-        self._record(event, user, {"status": EventStatus.CANCELED}, reason)
+        for target in self._in_scope(event, scope):
+            self._record(target, user, {"status": EventStatus.CANCELED}, reason, scope)
         self._db.commit()
         return event
 
     # ---- helpers -----------------------------------------------------------
 
-    def _record(self, event: Event, user: User, changed: dict, reason: str | None) -> None:
+    def _in_scope(self, event: Event, scope: ChangeScope) -> list[Event]:
+        """The event itself first, then (for THIS_AND_FUTURE) the later open
+        occurrences of its series. One save records one change per event; the
+        first one is the change the organizer made (FR-17: one alert per
+        member comes from it, not from every occurrence)."""
+        if scope == ChangeScope.THIS_EVENT:
+            return [event]
+        if event.series is None:
+            raise InvalidEvent("This event is not part of a weekly series")
+        later = [
+            other
+            for other in event.series.occurrences
+            if (other.start_at, other.id) > (event.start_at, event.id) and self._is_open(other)
+        ]
+        return [event, *later]
+
+    def _is_open(self, event: Event) -> bool:
+        return event.status != EventStatus.CANCELED and event.end_at > self._clock()
+
+    @staticmethod
+    def _diff(event: Event, changes: dict) -> dict:
+        return {
+            name: value
+            for name, value in changes.items()
+            if name in EDITABLE_FIELDS and getattr(event, name) != value
+        }
+
+    def _weekly_starts(self, draft: EventDraft) -> list[datetime]:
+        until = draft.repeat_weekly_until
+        if until is None:
+            return [draft.start_at]
+        starts = []
+        start = draft.start_at
+        while (start + LOCAL_OFFSET).date() <= until:
+            starts.append(start)
+            start += timedelta(weeks=1)
+        if not starts:
+            raise InvalidEvent("The repeat end date must not be before the first date")
+        if len(starts) > MAX_OCCURRENCES:
+            raise InvalidEvent(f"A weekly event can repeat at most {MAX_OCCURRENCES} times")
+        return starts
+
+    def _record(
+        self,
+        event: Event,
+        user: User,
+        changed: dict,
+        reason: str | None,
+        scope: ChangeScope = ChangeScope.THIS_EVENT,
+    ) -> None:
         old_values = {name: _as_json(getattr(event, name)) for name in changed}
         for name, value in changed.items():
             setattr(event, name, value)
@@ -204,7 +284,7 @@ class EventService:
                 old_values=old_values,
                 new_values={name: _as_json(value) for name, value in changed.items()},
                 reason=reason,
-                scope=ChangeScope.THIS_EVENT,
+                scope=scope,
                 changed_at=self._clock(),
             )
         )

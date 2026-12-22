@@ -93,7 +93,9 @@ def edit_event(
     events: EventService = Depends(get_event_service),
 ) -> EventDetailOut:
     try:
-        event = events.edit(user, event_id, body.changes(), body.reason, body.status)
+        event = events.edit(
+            user, event_id, body.changes(), body.reason, body.status, body.scope
+        )
     except tuple(ERRORS) as exc:
         raise HTTPException(ERRORS[type(exc)], str(exc)) from exc
     return detail(events, user, event)
@@ -107,7 +109,8 @@ def cancel_event(
     events: EventService = Depends(get_event_service),
 ) -> EventDetailOut:
     try:
-        event = events.cancel(user, event_id, body.reason if body else None)
+        body = body or CancelIn()
+        event = events.cancel(user, event_id, body.reason, body.scope)
     except tuple(ERRORS) as exc:
         raise HTTPException(ERRORS[type(exc)], str(exc)) from exc
     return detail(events, user, event)
