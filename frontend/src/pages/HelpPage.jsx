@@ -123,6 +123,10 @@ export default function HelpPage() {
             There is no alert for a new event, or when only the title or the
             description changes.
           </li>
+          <li>
+            No email? Look in your spam or junk folder and mark the alert as not
+            spam, so the next ones reach your inbox.
+          </li>
         </ul>
       </section>
 
