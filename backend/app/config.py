@@ -7,7 +7,7 @@ to .env and fill in real values.
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Secrets that are public in this repository and must never sign real tokens.
@@ -17,19 +17,27 @@ KNOWN_PUBLIC_SECRETS = {
 }
 MIN_SECRET_LENGTH = 32
 
+# Placeholder sender: fine for the console, but no provider accepts it.
+DEFAULT_MAIL_FROM = "no-reply@eventtracker.example"
+
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        extra="ignore",
+        hide_input_in_errors=True,  # start-up errors must not print the secrets
+    )
 
     database_url: str = "sqlite:///./eventtracker.db"
     jwt_secret: str = ""
     jwt_ttl_days: int = 7  # FR-2: sessions last up to 7 days
 
     # Sender of alert emails and organizer of calendar invites (FR-23)
-    mail_from: str = "no-reply@eventtracker.example"
+    mail_from: str = DEFAULT_MAIL_FROM
 
     # How alerts are sent (NFR-10). "console" only logs them.
-    email_notifier: Literal["console", "off"] = "console"
+    email_notifier: Literal["console", "brevo", "off"] = "console"
+    brevo_api_key: SecretStr = SecretStr("")
     sms_notifier: Literal["console", "off"] = "console"
     # Address of the web app, used for links in alerts
     app_url: str = "http://localhost:5173"
@@ -48,6 +56,22 @@ class Settings(BaseSettings):
                 'python -c "import secrets; print(secrets.token_urlsafe(32))"'
             )
         return value
+
+    @model_validator(mode="after")
+    def _require_brevo_settings(self) -> "Settings":
+        if self.email_notifier != "brevo":
+            return self
+        if not self.brevo_api_key.get_secret_value():
+            raise ValueError(
+                "EMAIL_NOTIFIER=brevo needs BREVO_API_KEY. Create an API key in Brevo and "
+                "put it in backend/.env, or set EMAIL_NOTIFIER=console."
+            )
+        if self.mail_from in ("", DEFAULT_MAIL_FROM):
+            raise ValueError(
+                "EMAIL_NOTIFIER=brevo needs MAIL_FROM. Put the address of a sender that is "
+                "verified in Brevo in backend/.env, or set EMAIL_NOTIFIER=console."
+            )
+        return self
 
 
 @lru_cache

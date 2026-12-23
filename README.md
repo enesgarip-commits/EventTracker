@@ -66,6 +66,24 @@ Open http://localhost:5173. Vite forwards every `/api` request to the backend on
 - The network must be marked Private (Windows) and must not isolate clients. Campus and guest Wi-Fi often block devices from reaching each other; a phone hotspot works instead.
 - Invite links use the address the organizer opened the app with, so share them from the Network address, not from `localhost`.
 
+## Turn on real emails
+By default alerts are only written to the server log. To send real emails through [Brevo](https://www.brevo.com):
+1. Create a free Brevo account. The free plan sends at most 300 emails a day, and every member counts as one email per change.
+2. Under **Senders, Domains & Dedicated IPs**, add the address alerts come from and verify it with the code Brevo sends you. An address on your own authenticated domain works best. Brevo replaces free addresses such as `@gmail.com` with one of its own, so the mail may land in spam.
+3. Under **Settings → SMTP & API → API keys**, create an **API key**. It starts with `xkeysib-`. The SMTP key on the same page does not work here.
+4. Set these in `backend/.env` and restart the server:
+   ```
+   EMAIL_NOTIFIER=brevo
+   BREVO_API_KEY=xkeysib-...
+   MAIL_FROM=the-verified-sender@example.com
+   APP_URL=http://192.168.1.15:5173
+   ```
+   `APP_URL` must be the Network address from step 3 of the setup. A link to `localhost` does not open on a phone.
+
+The server refuses to start if the key or the sender is missing. If Brevo answers 401 although the key is right, check **Security → Authorized IPs** in Brevo.
+
+Never commit the key. `backend/.env` is ignored by git, so keep it only there. If it leaks, delete it in Brevo and create a new one.
+
 ## Demo Data
 Fill the database with demo users, groups and events (run from `backend/`):
 ```bash
