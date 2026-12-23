@@ -48,10 +48,11 @@ class UserOut(BaseModel):
     id: int
     name: str
     email: EmailStr
+    phone: str | None = None
     sms_opt_in: bool
     created_at: datetime
-    # The phone number is never returned to other users (NFR-4); the
-    # owner sees only whether SMS is on.
+    # UserOut is only returned by /auth/me to the account owner; other users
+    # only ever see MemberOut, which omits email and phone (NFR-4).
 
 
 class GroupIn(BaseModel):
