@@ -7,7 +7,7 @@ test('a new user signs up, logs out and logs in again', async ({ page }) => {
   await page.getByRole('link', { name: 'Sign up' }).click();
   await page.getByLabel('Name').fill(account.name);
   await page.getByLabel('Email').fill(account.email);
-  await page.getByLabel('Password').fill(account.password);
+  await page.getByLabel('Password', { exact: true }).fill(account.password);
   await page.getByRole('button', { name: 'Sign up' }).click();
 
   await expect(page.getByRole('heading', { name: 'My Events' })).toBeVisible();

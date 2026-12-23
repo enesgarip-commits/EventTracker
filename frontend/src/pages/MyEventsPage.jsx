@@ -60,6 +60,7 @@ function loadFilters() {
   }
   const knownPeriod = PERIODS.some((p) => p.value === saved?.period);
   // `groupIds: null` means all groups are selected. Also migrate old `groupId`.
+  // `knownGroupIds` are the groups there were to choose from at that time.
   let groupIds = null;
   if (Array.isArray(saved?.groupIds)) {
     groupIds = saved.groupIds.map(String);
@@ -69,6 +70,7 @@ function loadFilters() {
   return {
     period: knownPeriod ? saved.period : 'week',
     groupIds,
+    knownGroupIds: saved?.knownGroupIds ?? null,
   };
 }
 
@@ -78,12 +80,17 @@ export default function MyEventsPage() {
   const [events, setEvents] = useState(null);
   const [error, setError] = useState('');
 
-  // Keep only IDs of groups the user is still in; null means all groups.
+  // Keep only IDs of groups the user is still in; null means all groups. A
+  // group joined after the choice was made is shown until the user hides it.
   const allGroupIds = groups ? groups.map((g) => String(g.id)) : [];
   const selectedGroupIds =
     filters.groupIds === null
       ? allGroupIds
-      : filters.groupIds.filter((id) => allGroupIds.includes(id));
+      : allGroupIds.filter(
+          (id) =>
+            filters.groupIds.includes(id) ||
+            (filters.knownGroupIds && !filters.knownGroupIds.includes(id))
+        );
 
   useEffect(() => {
     let cancelled = false;
@@ -102,7 +109,12 @@ export default function MyEventsPage() {
     let cancelled = false;
     setEvents(null);
     listEventsRequest({ period: filters.period })
-      .then((data) => !cancelled && setEvents(data))
+      .then((data) => {
+        if (!cancelled) {
+          setEvents(data);
+          setError('');
+        }
+      })
       .catch((err) => !cancelled && setError(err.message));
     return () => {
       cancelled = true;
@@ -111,6 +123,9 @@ export default function MyEventsPage() {
 
   function updateFilters(change) {
     const next = { ...filters, ...change };
+    if ('groupIds' in change) {
+      next.knownGroupIds = allGroupIds;
+    }
     setFilters(next);
     localStorage.setItem(FILTERS_KEY, JSON.stringify(next));
   }

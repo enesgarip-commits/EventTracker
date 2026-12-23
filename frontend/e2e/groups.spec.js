@@ -4,6 +4,7 @@ import {
   createGroup,
   eventCard,
   fillLogin,
+  joinGroup,
   logIn,
   signUp,
 } from './helpers';
@@ -39,6 +40,32 @@ test('a wrong passcode shows an error', async ({ page, request }) => {
   await page.getByRole('button', { name: 'Join', exact: true }).click();
 
   await expect(page.getByRole('alert')).toContainText('Passcode not found');
+});
+
+test('the group filter does not hide a group joined later', async ({
+  page,
+  request,
+}) => {
+  const organizer = await signUp(request, 'Organizer');
+  const student = await signUp(request, 'Student');
+  const join = async (name) => {
+    const group = await createGroup(request, organizer, name);
+    await createEvent(request, organizer, group, { title: `${name} meeting` });
+    await joinGroup(request, student, group);
+  };
+  await join('Chess Club');
+  await join('Book Club');
+  await logIn(page, student);
+  await page.locator('[aria-labelledby^="group-filter-label"]').click();
+  await page.getByRole('checkbox', { name: 'Book Club' }).uncheck();
+  await expect(eventCard(page, 'Book Club meeting')).toBeHidden();
+
+  await join('Film Club');
+  await page.reload();
+
+  await expect(eventCard(page, 'Film Club meeting')).toBeVisible();
+  await expect(eventCard(page, 'Chess Club meeting')).toBeVisible();
+  await expect(eventCard(page, 'Book Club meeting')).toBeHidden();
 });
 
 test('an invite link still works after logging in first', async ({

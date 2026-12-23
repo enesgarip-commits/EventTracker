@@ -29,7 +29,8 @@ from app.models import (
 from app.security import PasswordHasher
 
 DEMO_PASSWORD = "Demo1234"
-DEMO_DOMAIN = "demo.edu"
+# Reserved for examples, so an alert can never reach a real mailbox.
+DEMO_DOMAIN = "example.com"
 # Turkey stays on UTC+3 all year, so demo times read as local times there.
 LOCAL_OFFSET = timedelta(hours=3)
 WEEKLY_OCCURRENCES = 8
