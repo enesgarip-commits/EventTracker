@@ -32,6 +32,24 @@ test('a wrong password does not log in', async ({ page, request }) => {
   await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible();
 });
 
+test('SMS alerts need a real phone number', async ({ page, request }) => {
+  const account = await signUp(request, 'Ayşe');
+  await logIn(page, account);
+  await page.getByRole('link', { name: account.name }).click();
+  await page.getByRole('switch', { name: 'SMS alerts' }).click();
+  const save = page.getByRole('button', { name: 'Save number' });
+
+  await page.getByLabel('Phone number').fill('not a phone');
+  await save.click();
+  await expect(page.getByRole('alert')).toContainText('valid phone number');
+
+  await page.getByLabel('Phone number').fill('0555 000 00 01');
+  await save.click();
+  await expect(page.getByText('SMS alerts saved.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('+905550000001')).toBeVisible();
+});
+
 test('a deleted account can no longer log in', async ({ page, request }) => {
   const account = await signUp(request, 'Ayşe');
   await logIn(page, account);

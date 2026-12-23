@@ -153,11 +153,11 @@ export default function HelpPage() {
       <section className="card help-section">
         <h2 className="card-title">SMS alerts</h2>
         <p>
-          SMS alerts are off unless you turn them on. Open your account page by
-          pressing your name at the top, turn on “SMS alerts” and save your
-          phone number. Other users never see your number, and it is deleted
-          when you turn SMS alerts off. The app does not send SMS messages at
-          the moment, so alerts come by email only.
+          You can also get a text message when an event that starts within 24
+          hours changes or is canceled. SMS alerts are off unless you turn them
+          on. Open your account page by pressing your name at the top, turn on
+          “SMS alerts” and save your phone number. Other users never see your
+          number, and it is deleted when you turn SMS alerts off.
         </p>
       </section>
     </main>

@@ -1,6 +1,6 @@
-"""Unit tests for the notifiers (US-13; FR-22, FR-23; NFR-4, NFR-10).
+"""Unit tests for the notifiers (US-13, US-14; FR-22 to FR-24; NFR-4, NFR-10).
 
-Brevo is replaced by httpx.MockTransport, so nothing leaves the computer.
+Brevo and the SMS phone are replaced by httpx.MockTransport, so nothing leaves the computer.
 """
 
 import base64
@@ -19,6 +19,7 @@ from app.services.notifiers import (
     ConsoleNotifier,
     DeliveryResult,
     EmailNotifier,
+    SmsNotifier,
     make_notifiers,
 )
 
@@ -168,7 +169,80 @@ def test_threads_can_share_one_notifier():
     assert [result.provider_id for result in results] == addresses
 
 
+# ---- SmsNotifier -----------------------------------------------------------
+
+SMS_PASSWORD = "gateway-test-only"
+SMS = AlertMessage(
+    to="+905551112233", subject="Moved: Satranç", text="Moved: Satranç (Room 101)\nhttp://app/events/1"
+)
+SMS_PHONE = {
+    "sms_notifier": "android",
+    "sms_gateway_url": "http://192.168.1.30:8080",
+    "sms_gateway_username": "sms",
+    "sms_gateway_password": SMS_PASSWORD,
+}
+
+
+def sms_notifier(handler) -> SmsNotifier:
+    return SmsNotifier(
+        "http://192.168.1.30:8080/", "sms", SecretStr(SMS_PASSWORD), httpx.MockTransport(handler)
+    )
+
+
+def test_request_matches_the_sms_gateway_api():
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(202, json={"id": "abc123", "state": "Pending"})
+
+    result = sms_notifier(handler).send(SMS)
+
+    assert result == DeliveryResult(success=True, provider_id="abc123")
+    [request] = requests
+    assert request.method == "POST"
+    assert str(request.url) == "http://192.168.1.30:8080/message"
+    credentials = base64.b64encode(f"sms:{SMS_PASSWORD}".encode()).decode()
+    assert request.headers["authorization"] == f"Basic {credentials}"
+    assert json.loads(request.content) == {
+        "textMessage": {"text": SMS.text},
+        "phoneNumbers": ["+905551112233"],
+    }
+
+
+def test_refused_sms_is_a_failed_result():
+    result = sms_notifier(lambda request: httpx.Response(401)).send(SMS)
+
+    assert result == DeliveryResult(
+        success=False, error="The SMS phone answered 401: Unauthorized"
+    )
+
+
+def test_sms_phone_that_is_off_is_a_failed_result():
+    def handler(request):
+        raise httpx.ConnectTimeout("no answer")
+
+    result = sms_notifier(handler).send(SMS)
+
+    assert not result.success
+    assert result.error == "The SMS phone could not be reached: ConnectTimeout"
+
+
 # ---- settings --------------------------------------------------------------
+
+
+def test_android_sends_the_sms():
+    assert isinstance(make_notifiers(settings(**SMS_PHONE))[Channel.SMS], SmsNotifier)
+
+
+@pytest.mark.parametrize(
+    "missing", ["sms_gateway_url", "sms_gateway_username", "sms_gateway_password"]
+)
+def test_android_refuses_to_start_without_its_settings(missing):
+    with pytest.raises(ValidationError, match="SMS_NOTIFIER=android needs") as error:
+        settings(**SMS_PHONE | {missing: ""})
+
+    assert SMS_PASSWORD not in str(error.value)
 
 
 def test_console_is_the_default():

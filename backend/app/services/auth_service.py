@@ -30,6 +30,17 @@ class LoginLocked(AuthError):
     pass
 
 
+def normalize_phone(raw: str) -> str:
+    """The number in international form (+905551234567), as SMS services need it.
+    A Turkish mobile number may be written without its country code."""
+    number = re.sub(r"[\s().-]", "", raw)
+    number = re.sub(r"^00", "+", number)
+    number = re.sub(r"^0?(5\d{9})$", r"+90\1", number, flags=re.ASCII)
+    if not re.fullmatch(r"\+[1-9]\d{7,14}", number, flags=re.ASCII):
+        raise AuthError("Enter a valid phone number, such as +90 555 123 4567")
+    return number
+
+
 class AuthService:
     MIN_PASSWORD_LENGTH = 8  # NFR-3
     MAX_PASSWORD_BYTES = 72  # bcrypt rejects longer passwords
@@ -100,7 +111,7 @@ class AuthService:
         if sms_opt_in is True:
             if not phone:
                 raise AuthError("A phone number is required for SMS alerts")
-            user.opt_in_sms(phone)
+            user.opt_in_sms(normalize_phone(phone))
         elif sms_opt_in is False:
             user.opt_out_sms()
         self._db.commit()

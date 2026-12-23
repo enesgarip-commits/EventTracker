@@ -79,21 +79,7 @@ class EmailNotifier:
         )
 
     def send(self, message: AlertMessage) -> DeliveryResult:
-        try:
-            response = self._client.post(BREVO_URL, json=self._body(message))
-        except httpx.HTTPError as error:
-            # Only the type: the text of a header error would contain the API key.
-            return DeliveryResult(
-                success=False, error=f"Brevo could not be reached: {type(error).__name__}"
-            )
-        answer = _json_object(response)
-        if response.is_success:
-            return DeliveryResult(success=True, provider_id=answer.get("messageId"))
-        reason = answer.get("message") or response.reason_phrase
-        return DeliveryResult(
-            success=False,
-            error=f"Brevo answered {response.status_code}: {reason}"[:MAX_ERROR_LENGTH],
-        )
+        return _post(self._client, "Brevo", BREVO_URL, self._body(message), id_field="messageId")
 
     def _body(self, message: AlertMessage) -> dict:
         body = {
@@ -110,6 +96,53 @@ class EmailNotifier:
                 for number, data in enumerate(message.ics, start=1)
             ]
         return body
+
+
+class SmsNotifier:
+    """Sends alert SMS through an Android phone (US-14, FR-24).
+
+    The phone runs the open-source app "SMS Gateway for Android" and sends the
+    text with its own SIM card. SMS services such as Twilio only deliver to
+    Turkish numbers from a sender name that is registered there.
+    """
+
+    def __init__(
+        self,
+        url: str,
+        username: str,
+        password: SecretStr,
+        transport: httpx.BaseTransport | None = None,
+    ):
+        self._url = f"{url.rstrip('/')}/message"
+        self._client = httpx.Client(
+            auth=(username, password.get_secret_value()),
+            timeout=TIMEOUT_SECONDS,
+            transport=transport,  # tests pass a fake one
+        )
+
+    def send(self, message: AlertMessage) -> DeliveryResult:
+        body = {"textMessage": {"text": message.text}, "phoneNumbers": [message.to]}
+        return _post(self._client, "The SMS phone", self._url, body, id_field="id")
+
+
+def _post(
+    client: httpx.Client, provider: str, url: str, body: dict, id_field: str
+) -> DeliveryResult:
+    try:
+        response = client.post(url, json=body)
+    except httpx.HTTPError as error:
+        # Only the type: the text of a header error would contain the API key.
+        return DeliveryResult(
+            success=False, error=f"{provider} could not be reached: {type(error).__name__}"
+        )
+    answer = _json_object(response)
+    if response.is_success:
+        return DeliveryResult(success=True, provider_id=answer.get(id_field))
+    reason = answer.get("message") or response.reason_phrase
+    return DeliveryResult(
+        success=False,
+        error=f"{provider} answered {response.status_code}: {reason}"[:MAX_ERROR_LENGTH],
+    )
 
 
 def _json_object(response: httpx.Response) -> dict:
@@ -131,4 +164,10 @@ def make_notifiers(settings: Settings) -> dict[Channel, Notifier]:
         notifiers[Channel.EMAIL] = EmailNotifier(settings.brevo_api_key, settings.mail_from)
     if settings.sms_notifier == "console":
         notifiers[Channel.SMS] = ConsoleNotifier()
+    elif settings.sms_notifier == "android":
+        notifiers[Channel.SMS] = SmsNotifier(
+            settings.sms_gateway_url,
+            settings.sms_gateway_username,
+            settings.sms_gateway_password,
+        )
     return notifiers

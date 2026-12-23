@@ -84,6 +84,25 @@ The server refuses to start if the key or the sender is missing. If Brevo answer
 
 Never commit the key. `backend/.env` is ignored by git, so keep it only there. If it leaks, delete it in Brevo and create a new one.
 
+## Turn on real SMS
+By default SMS alerts are only written to the server log. To send real ones, the app uses an **Android phone with a SIM card** and the free open-source app [SMS Gateway for Android](https://github.com/capcom6/android-sms-gateway). An iPhone can receive the alerts but cannot send them for the app.
+1. Install the app on the Android phone from its [releases page](https://github.com/capcom6/android-sms-gateway/releases), and allow it to send SMS.
+2. Connect the phone to the same Wi-Fi as the laptop that runs the server.
+3. In the app, turn on **Local Server** and tap **Start Service**. The app now shows the phone's local address, a username and a password.
+4. Set these in `backend/.env` and restart the server:
+   ```
+   SMS_NOTIFIER=android
+   SMS_GATEWAY_URL=http://192.168.1.30:8080
+   SMS_GATEWAY_USERNAME=sms
+   SMS_GATEWAY_PASSWORD=...
+   APP_URL=http://192.168.1.15:5173
+   ```
+5. In EventTracker, turn on **SMS alerts** on your account page. Then change an event that starts within 24 hours.
+
+The phone's own plan pays for the SMS, and a long text counts as two or three. Use this for a demo or a small group: Android asks for permission on the phone when an app sends many SMS in a short time. The phone's address can change when it reconnects to the Wi-Fi, so check it before a demo.
+
+We do not use Twilio, although our design documents name it. Since 18 November 2026, [SMS to Turkish numbers](https://www.twilio.com/en-us/guidelines/tr/sms) needs a registered sender name there, and a [trial account](https://www.twilio.com/docs/usage/trials) cannot send its own texts.
+
 ## Demo Data
 Fill the database with demo users, groups and events (run from `backend/`):
 ```bash

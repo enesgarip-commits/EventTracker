@@ -113,6 +113,32 @@ def test_sms_opt_out_removes_phone_number(service):
     assert user.phone is None  # FR-3: stored only while opted in
 
 
+@pytest.mark.parametrize(
+    "written",
+    ["+905551112233", "+90 (555) 111-22-33", "0090 555 111 22 33", "0555 111 22 33", "5551112233"],
+)
+def test_phone_number_is_stored_in_international_form(service, written):
+    user = service.register("Ayse", "ayse@uni.edu", "secret123")
+    service.update_profile(user, None, written, True)
+    assert user.phone == "+905551112233"
+
+
+def test_foreign_phone_number_is_kept(service):
+    user = service.register("Ayse", "ayse@uni.edu", "secret123")
+    service.update_profile(user, None, "+44 7911 123456", True)
+    assert user.phone == "+447911123456"
+
+
+@pytest.mark.parametrize(
+    "written", ["not a phone", "   ", "12345", "0212 111 22 33", "+0555111223", "+90555111223344556"]
+)
+def test_invalid_phone_number_keeps_sms_off(service, written):
+    user = service.register("Ayse", "ayse@uni.edu", "secret123")
+    with pytest.raises(AuthError):
+        service.update_profile(user, None, written, True)
+    assert user.phone is None and user.sms_opt_in is False
+
+
 def test_sms_opt_in_requires_phone(service):
     user = service.register("Ayse", "ayse@uni.edu", "secret123")
     with pytest.raises(AuthError):
