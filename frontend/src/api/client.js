@@ -135,6 +135,36 @@ export function joinGroupRequest({ passcode, inviteToken }) {
   });
 }
 
+export function regeneratePasscodeRequest(groupId) {
+  return request(`/groups/${groupId}/passcode`, {
+    method: 'POST',
+  });
+}
+
+export function listGroupMembersRequest(groupId) {
+  return request(`/groups/${groupId}/members`);
+}
+
+export function setMemberRoleRequest(groupId, userId, role) {
+  return request(`/groups/${groupId}/members/${userId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ role }),
+  });
+}
+
+export function setGroupMutedRequest(groupId, muted) {
+  return request(`/groups/${groupId}/membership`, {
+    method: 'PATCH',
+    body: JSON.stringify({ muted }),
+  });
+}
+
+export function leaveGroupRequest(groupId) {
+  return request(`/groups/${groupId}/membership`, {
+    method: 'DELETE',
+  });
+}
+
 export function listEventsRequest({ period, groupId }) {
   const params = new URLSearchParams({ period });
   if (groupId) {

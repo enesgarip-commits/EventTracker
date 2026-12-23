@@ -38,7 +38,7 @@ export default function InvitePage() {
             <p className="form-error" role="alert">
               {error}. The link may be old: ask the organizer for a new one.
             </p>
-            <Link to="/join" className="text-link">
+            <Link to="/groups#join-group" className="text-link">
               Join with a passcode instead
             </Link>
           </>

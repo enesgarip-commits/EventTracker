@@ -1,14 +1,40 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { createGroupRequest, listGroupsRequest } from '../api/client';
+import { Link, useLocation } from 'react-router-dom';
+import {
+  createGroupRequest,
+  joinGroupRequest,
+  leaveGroupRequest,
+  listGroupMembersRequest,
+  listGroupsRequest,
+  regeneratePasscodeRequest,
+  setGroupMutedRequest,
+  setMemberRoleRequest,
+} from '../api/client';
 import AppHeader from '../components/AppHeader';
 import CopyField from '../components/CopyField';
+import {
+  BellIcon,
+  BellOffIcon,
+  ChevronDownIcon,
+  PlusIcon,
+  RefreshIcon,
+} from '../components/Icons';
+import { useAuth } from '../context/AuthContext';
 import { inviteLink } from '../utils/inviteLink';
 
+const PASSCODE_LENGTH = 6;
+
 export default function GroupsPage() {
+  const { user } = useAuth();
+  const location = useLocation();
   const [groups, setGroups] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+
+  const [passcode, setPasscode] = useState('');
+  const [joinError, setJoinError] = useState('');
+  const [joining, setJoining] = useState(false);
+  const [joined, setJoined] = useState(null);
 
   const [name, setName] = useState('');
   const [createError, setCreateError] = useState('');
@@ -38,6 +64,34 @@ export default function GroupsPage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!loading && location.hash) {
+      const target = document.getElementById(location.hash.slice(1));
+      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [loading, location.hash]);
+
+  async function handleJoin(event) {
+    event.preventDefault();
+    setJoinError('');
+    setJoined(null);
+    setJoining(true);
+    try {
+      const group = await joinGroupRequest({ passcode: passcode.trim() });
+      setGroups((current) =>
+        current.some((g) => g.id === group.id)
+          ? current.map((g) => (g.id === group.id ? group : g))
+          : [...current, group]
+      );
+      setJoined(group);
+      setPasscode('');
+    } catch (err) {
+      setJoinError(err.message || 'Unable to join the group.');
+    } finally {
+      setJoining(false);
+    }
+  }
+
   async function handleCreate(event) {
     event.preventDefault();
     setCreateError('');
@@ -54,37 +108,125 @@ export default function GroupsPage() {
     }
   }
 
+  function handleGroupUpdated(updated) {
+    setGroups((current) =>
+      current.map((g) => (g.id === updated.id ? updated : g))
+    );
+    if (created?.id === updated.id) {
+      setCreated(updated);
+    }
+  }
+
+  function handleGroupLeft(groupId) {
+    setGroups((current) => current.filter((g) => g.id !== groupId));
+    if (created?.id === groupId) {
+      setCreated(null);
+    }
+  }
+
   return (
     <main className="events-page">
       <AppHeader title="Groups" />
 
-      <section className="card" aria-labelledby="create-heading">
-        <h2 id="create-heading" className="card-title">
-          Create a group
+      <section aria-labelledby="mine-heading">
+        <h2 id="mine-heading" className="card-title">
+          My groups
         </h2>
-        {createError && (
+        {loading && <p className="events-empty">Loading…</p>}
+        {loadError && (
           <p className="form-error" role="alert">
-            {createError}
+            {loadError}
           </p>
         )}
-        <form onSubmit={handleCreate} className="inline-form">
-          <label className="field inline-field">
-            <span>Group name</span>
-            <input
-              required
-              maxLength={100}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Chess Club"
+        {!loading && !loadError && groups.length === 0 && (
+          <p className="events-empty">
+            You are not in any group yet. Join with a passcode or create one
+            below.
+          </p>
+        )}
+        <ul className="group-list">
+          {groups.map((group) => (
+            <GroupCard
+              key={group.id}
+              group={group}
+              currentUserId={user?.id}
+              onUpdated={handleGroupUpdated}
+              onLeft={handleGroupLeft}
             />
-          </label>
+          ))}
+        </ul>
+      </section>
+
+      <section
+        id="join-group"
+        className="card action-card section-card"
+        aria-labelledby="join-heading"
+      >
+        <form onSubmit={handleJoin} className="action-card-row">
+          <h2 id="join-heading" className="action-card-title">
+            Join a group
+          </h2>
+          <input
+            required
+            aria-label="Passcode"
+            minLength={PASSCODE_LENGTH}
+            maxLength={PASSCODE_LENGTH}
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            className="action-input passcode-input"
+            value={passcode}
+            onChange={(e) => setPasscode(e.target.value.toUpperCase())}
+            placeholder="Passcode (e.g. ABC123)"
+          />
+          <button type="submit" className="btn-primary" disabled={joining}>
+            {joining ? 'Joining…' : 'Join'}
+          </button>
+        </form>
+        <p className="action-card-hint">
+          Ask the group's organizer for the 6-character passcode.
+        </p>
+        {joinError && (
+          <p className="form-error action-card-feedback" role="alert">
+            {joinError}
+          </p>
+        )}
+        {joined && (
+          <p className="form-success action-card-feedback" role="status">
+            You joined <strong>{joined.name}</strong>.
+          </p>
+        )}
+      </section>
+
+      <section
+        id="create-group"
+        className="card action-card"
+        aria-labelledby="create-heading"
+      >
+        <form onSubmit={handleCreate} className="action-card-row">
+          <h2 id="create-heading" className="action-card-title">
+            Create a group
+          </h2>
+          <input
+            required
+            aria-label="Group name"
+            maxLength={100}
+            className="action-input"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Group name (e.g. Chess Club)"
+          />
           <button type="submit" className="btn-primary" disabled={submitting}>
             {submitting ? 'Creating…' : 'Create'}
           </button>
         </form>
-
+        {createError && (
+          <p className="form-error action-card-feedback" role="alert">
+            {createError}
+          </p>
+        )}
         {created && (
-          <div className="form-success" role="status">
+          <div className="form-success action-card-feedback" role="status">
             <p>
               <strong>{created.name}</strong> is ready. Share the passcode or
               the invite link with your members.
@@ -97,46 +239,333 @@ export default function GroupsPage() {
           </div>
         )}
       </section>
-
-      <section aria-labelledby="mine-heading">
-        <h2 id="mine-heading" className="section-title">
-          My groups
-        </h2>
-        {loading && <p className="events-empty">Loading…</p>}
-        {loadError && (
-          <p className="form-error" role="alert">
-            {loadError}
-          </p>
-        )}
-        {!loading && !loadError && groups.length === 0 && (
-          <p className="events-empty">
-            You are not in any group yet. Create one above or{' '}
-            <Link to="/join">join with a passcode</Link>.
-          </p>
-        )}
-        <ul className="group-list">
-          {groups.map((group) => (
-            <li key={group.id} className="card">
-              <div className="group-row">
-                <strong>{group.name}</strong>
-                <span className={`role-badge role-${group.role.toLowerCase()}`}>
-                  {group.role === 'ORGANIZER' ? 'Organizer' : 'Member'}
-                </span>
-              </div>
-              {group.passcode && (
-                <details className="group-codes">
-                  <summary>Passcode and invite link</summary>
-                  <CopyField label="Passcode" value={group.passcode} />
-                  <CopyField
-                    label="Invite link"
-                    value={inviteLink(group.invite_token)}
-                  />
-                </details>
-              )}
-            </li>
-          ))}
-        </ul>
-      </section>
     </main>
+  );
+}
+
+function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [muting, setMuting] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [confirmRegen, setConfirmRegen] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
+
+  const [members, setMembers] = useState(null);
+  const [loadingMembers, setLoadingMembers] = useState(false);
+  const [updatingMemberId, setUpdatingMemberId] = useState(null);
+
+  const isOrganizer = group.role === 'ORGANIZER';
+
+  async function handleToggleMute() {
+    setError('');
+    setNotice('');
+    setMuting(true);
+    try {
+      const updated = await setGroupMutedRequest(group.id, !group.muted);
+      onUpdated(updated);
+      setNotice(
+        updated.muted
+          ? 'Alerts muted for this group. Events still appear in My Events.'
+          : 'Alerts unmuted for this group.'
+      );
+    } catch (err) {
+      setError(err.message || 'Unable to update alert settings.');
+    } finally {
+      setMuting(false);
+    }
+  }
+
+  async function handleLeave() {
+    setError('');
+    setNotice('');
+    setLeaving(true);
+    try {
+      await leaveGroupRequest(group.id);
+      onLeft(group.id);
+    } catch (err) {
+      setError(err.message || 'Unable to leave the group.');
+      setLeaving(false);
+      setConfirmLeave(false);
+    }
+  }
+
+  async function handleRegeneratePasscode() {
+    setError('');
+    setNotice('');
+    setRegenerating(true);
+    try {
+      const updated = await regeneratePasscodeRequest(group.id);
+      onUpdated(updated);
+      setConfirmRegen(false);
+      setNotice(
+        'Passcode and invite link regenerated. The old ones no longer work.'
+      );
+    } catch (err) {
+      setError(err.message || 'Unable to regenerate passcode.');
+    } finally {
+      setRegenerating(false);
+    }
+  }
+
+  async function handleMembersToggle(event) {
+    if (!event.currentTarget.open || members !== null || loadingMembers) {
+      return;
+    }
+    setError('');
+    setLoadingMembers(true);
+    try {
+      setMembers(await listGroupMembersRequest(group.id));
+    } catch (err) {
+      setError(err.message || 'Unable to load group members.');
+    } finally {
+      setLoadingMembers(false);
+    }
+  }
+
+  async function handleSetRole(member, nextRole) {
+    setError('');
+    setNotice('');
+    setUpdatingMemberId(member.user_id);
+    try {
+      const updatedMember = await setMemberRoleRequest(
+        group.id,
+        member.user_id,
+        nextRole
+      );
+      setMembers((current) =>
+        current.map((m) =>
+          m.user_id === updatedMember.user_id ? updatedMember : m
+        )
+      );
+      // If the organizer demoted themselves, update the card's own role.
+      if (updatedMember.user_id === currentUserId) {
+        onUpdated({
+          ...group,
+          role: updatedMember.role,
+          passcode: updatedMember.role === 'ORGANIZER' ? group.passcode : null,
+          invite_token:
+            updatedMember.role === 'ORGANIZER' ? group.invite_token : null,
+        });
+      }
+      setNotice(
+        updatedMember.role === 'ORGANIZER'
+          ? `${updatedMember.name} is now an organizer.`
+          : `${updatedMember.name} is now a member.`
+      );
+    } catch (err) {
+      setError(err.message || 'Unable to update member role.');
+    } finally {
+      setUpdatingMemberId(null);
+    }
+  }
+
+  return (
+    <li className="card">
+      <div className="group-row">
+        <strong className="group-name">{group.name}</strong>
+        <span
+          className={`role-badge group-role role-${group.role.toLowerCase()}`}
+        >
+          {isOrganizer ? 'Organizer' : 'Member'}
+        </span>
+        <button
+          type="button"
+          className={`mute-toggle${group.muted ? ' mute-toggle-muted' : ''}`}
+          aria-pressed={group.muted}
+          title={
+            group.muted ? 'Click to unmute alerts' : 'Click to mute alerts'
+          }
+          disabled={muting}
+          onClick={handleToggleMute}
+        >
+          {group.muted ? <BellOffIcon size={15} /> : <BellIcon size={15} />}
+          <span>
+            {muting ? 'Saving…' : group.muted ? 'Muted' : 'Alerts on'}
+          </span>
+        </button>
+      </div>
+
+      {isOrganizer && (
+        <div className="group-actions">
+          <Link to={`/events/new?group=${group.id}`} className="btn-secondary">
+            <PlusIcon size={16} />
+            New event
+          </Link>
+        </div>
+      )}
+
+      {group.passcode && (
+        <details className="group-codes">
+          <summary>
+            <span>Passcode and invite link</span>
+            <ChevronDownIcon size={18} />
+          </summary>
+          <CopyField label="Passcode" value={group.passcode} />
+          <CopyField
+            label="Invite link"
+            value={inviteLink(group.invite_token)}
+          />
+          <div className="regen-section">
+            {!confirmRegen ? (
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setConfirmRegen(true)}
+              >
+                <RefreshIcon size={16} />
+                Regenerate passcode
+              </button>
+            ) : (
+              <div className="inline-confirm">
+                <p>
+                  Generate a new passcode and invite link? The old ones will
+                  stop working immediately; existing members stay in the group.
+                </p>
+                <div className="form-actions">
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={regenerating}
+                    onClick={handleRegeneratePasscode}
+                  >
+                    {regenerating ? 'Regenerating…' : 'Yes, regenerate'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    disabled={regenerating}
+                    onClick={() => setConfirmRegen(false)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </details>
+      )}
+
+      {isOrganizer && (
+        <details className="group-codes" onToggle={handleMembersToggle}>
+          <summary>
+            <span>Members and organizers</span>
+            <ChevronDownIcon size={18} />
+          </summary>
+          {loadingMembers && <p className="events-empty">Loading members…</p>}
+          {members && (
+            <ul className="member-list">
+              {[...members]
+                .sort((a, b) => {
+                  const roleDiff =
+                    (b.role === 'ORGANIZER') - (a.role === 'ORGANIZER');
+                  if (roleDiff !== 0) {
+                    return roleDiff;
+                  }
+                  const selfDiff =
+                    (b.user_id === currentUserId) -
+                    (a.user_id === currentUserId);
+                  if (selfDiff !== 0) {
+                    return selfDiff;
+                  }
+                  return a.name.localeCompare(b.name);
+                })
+                .map((member) => {
+                  const memberIsOrganizer = member.role === 'ORGANIZER';
+                  const busy = updatingMemberId === member.user_id;
+                  return (
+                    <li key={member.user_id} className="member-row">
+                      <div className="member-info">
+                        <span>
+                          <strong>{member.name}</strong>
+                          {member.user_id === currentUserId && ' (you)'}
+                        </span>
+                        <span
+                          className={`role-badge role-${member.role.toLowerCase()}`}
+                        >
+                          {memberIsOrganizer ? 'Organizer' : 'Member'}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className={`${memberIsOrganizer ? 'btn-danger-muted' : 'btn-secondary'} btn-compact`}
+                        disabled={busy}
+                        onClick={() =>
+                          handleSetRole(
+                            member,
+                            memberIsOrganizer ? 'MEMBER' : 'ORGANIZER'
+                          )
+                        }
+                      >
+                        {busy
+                          ? 'Saving…'
+                          : memberIsOrganizer
+                            ? 'Remove organizer'
+                            : 'Make organizer'}
+                      </button>
+                    </li>
+                  );
+                })}
+            </ul>
+          )}
+        </details>
+      )}
+
+      <div className="group-footer">
+        {!confirmLeave ? (
+          <button
+            type="button"
+            className="btn-danger-outline btn-compact"
+            onClick={() => {
+              setError('');
+              setConfirmLeave(true);
+            }}
+          >
+            Leave group
+          </button>
+        ) : (
+          <div
+            className="inline-confirm group-leave-confirm"
+            role="region"
+            aria-label="Leave group"
+          >
+            <p>
+              Leave <strong>{group.name}</strong>? Its events will disappear
+              from My Events and you will stop receiving alerts.
+            </p>
+            <div className="form-actions">
+              <button
+                type="button"
+                className="btn-danger"
+                disabled={leaving}
+                onClick={handleLeave}
+              >
+                {leaving ? 'Leaving…' : 'Yes, leave group'}
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={leaving}
+                onClick={() => setConfirmLeave(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {error && (
+        <p className="form-error group-feedback" role="alert">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p className="form-success group-feedback" role="status">
+          {notice}
+        </p>
+      )}
+    </li>
   );
 }
