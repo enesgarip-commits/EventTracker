@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Link,
   useNavigate,
@@ -12,6 +12,7 @@ import {
   listGroupsRequest,
   updateEventRequest,
 } from '../api/client';
+import ActionButton from '../components/ActionButton';
 import AppHeader from '../components/AppHeader';
 import {
   STATUS_LABELS,
@@ -25,6 +26,7 @@ import {
   timeError,
   weeklyCount,
 } from '../utils/eventForm';
+import { usePanelFocus } from '../utils/usePanelFocus';
 
 // /events/new creates an event; /events/:eventId/edit changes or cancels one
 // (US-07 to US-09). Only organizers get here from the app.
@@ -155,16 +157,16 @@ function NewEvent() {
           />
           <WeeklyRepeat fields={fields} repeat={repeat} onChange={setRepeat} />
           <div className="form-actions">
-            <button
+            <ActionButton
               type="submit"
               className="btn-primary"
-              disabled={
+              inactive={
                 submitting ||
                 Boolean(timeError(fields) || repeatError(fields, repeat))
               }
             >
               {submitting ? 'Creating…' : 'Create event'}
-            </button>
+            </ActionButton>
             <Link to="/events" className="muted-link">
               Back
             </Link>
@@ -309,13 +311,13 @@ function EditEvent({ eventId }) {
           </p>
         )}
         <div className="form-actions">
-          <button
+          <ActionButton
             type="submit"
             className="btn-primary"
-            disabled={submitting || nothingToSave || Boolean(timeError(fields))}
+            inactive={submitting || nothingToSave || Boolean(timeError(fields))}
           >
             {submitting ? 'Saving…' : 'Save changes'}
-          </button>
+          </ActionButton>
           <Link to="/events" className="muted-link">
             Back
           </Link>
@@ -333,14 +335,7 @@ function CancelEvent({ event, onCanceled }) {
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const panel = useRef(null);
-
-  // On a phone the confirmation opens below the fold; bring it into view.
-  useEffect(() => {
-    if (confirming) {
-      panel.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    }
-  }, [confirming]);
+  const { panelRef, buttonRef } = usePanelFocus(confirming);
 
   async function handleCancel() {
     setError('');
@@ -357,6 +352,7 @@ function CancelEvent({ event, onCanceled }) {
   if (!confirming) {
     return (
       <button
+        ref={buttonRef}
         type="button"
         className="btn-danger-outline"
         onClick={() => setConfirming(true)}
@@ -369,7 +365,8 @@ function CancelEvent({ event, onCanceled }) {
   const notify = event.members_to_notify;
   return (
     <section
-      ref={panel}
+      ref={panelRef}
+      tabIndex={-1}
       className="card danger-zone"
       aria-labelledby="cancel-heading"
     >
@@ -397,14 +394,14 @@ function CancelEvent({ event, onCanceled }) {
         />
       </label>
       <div className="form-actions">
-        <button
+        <ActionButton
           type="button"
           className="btn-danger"
-          disabled={submitting}
+          inactive={submitting}
           onClick={handleCancel}
         >
           {submitting ? 'Canceling…' : 'Yes, cancel the event'}
-        </button>
+        </ActionButton>
         <button
           type="button"
           className="btn-secondary"

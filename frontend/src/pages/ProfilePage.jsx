@@ -5,8 +5,10 @@ import {
   getMeRequest,
   updateProfileRequest,
 } from '../api/client';
+import ActionButton from '../components/ActionButton';
 import AppHeader from '../components/AppHeader';
 import { useAuth } from '../context/AuthContext';
+import { usePanelFocus } from '../utils/usePanelFocus';
 
 // US-02, FR-3, FR-4, NFR-4: edit name, SMS opt-in/out, and account deletion.
 export default function ProfilePage() {
@@ -26,12 +28,14 @@ export default function ProfilePage() {
   const [smsOn, setSmsOn] = useState(Boolean(user?.sms_opt_in));
   const [phone, setPhone] = useState(user?.phone ?? '');
   const [editingPhone, setEditingPhone] = useState(false);
+  const phonePanel = usePanelFocus(editingPhone);
   const [smsError, setSmsError] = useState('');
   const [smsNotice, setSmsNotice] = useState('');
   const [savingSms, setSavingSms] = useState(false);
 
   // Delete account state
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const deletePanel = usePanelFocus(confirmDelete);
   const [deleteError, setDeleteError] = useState('');
   const [deleting, setDeleting] = useState(false);
 
@@ -205,13 +209,13 @@ export default function ProfilePage() {
                   onChange={(e) => setName(e.target.value)}
                 />
               </label>
-              <button
+              <ActionButton
                 type="submit"
                 className="btn-primary"
-                disabled={savingName || name.trim() === (user?.name ?? '')}
+                inactive={savingName || name.trim() === (user?.name ?? '')}
               >
                 {savingName ? 'Saving…' : 'Save name'}
-              </button>
+              </ActionButton>
             </form>
           </section>
 
@@ -226,17 +230,17 @@ export default function ProfilePage() {
                   changes or is canceled.
                 </p>
               </div>
-              <button
+              <ActionButton
                 type="button"
                 role="switch"
                 aria-checked={smsOn}
                 aria-labelledby="sms-heading"
                 className={`switch-control${smsOn ? ' switch-on' : ''}`}
-                disabled={savingSms}
+                inactive={savingSms}
                 onClick={handleToggleSms}
               >
                 <span className="switch-thumb" aria-hidden="true" />
-              </button>
+              </ActionButton>
             </div>
 
             {smsError && (
@@ -257,6 +261,7 @@ export default function ProfilePage() {
                   <strong className="saved-phone-value">{user.phone}</strong>
                 </div>
                 <button
+                  ref={phonePanel.buttonRef}
                   type="button"
                   className="btn-secondary"
                   onClick={() => {
@@ -279,6 +284,7 @@ export default function ProfilePage() {
                 <label className="field inline-field">
                   <span>Phone number</span>
                   <input
+                    ref={phonePanel.panelRef}
                     type="tel"
                     required
                     maxLength={30}
@@ -288,13 +294,13 @@ export default function ProfilePage() {
                     placeholder="+90 555 123 4567"
                   />
                 </label>
-                <button
+                <ActionButton
                   type="submit"
                   className="btn-primary"
-                  disabled={savingSms}
+                  inactive={savingSms}
                 >
                   {savingSms ? 'Saving…' : 'Save number'}
-                </button>
+                </ActionButton>
                 {user?.phone && (
                   <button
                     type="button"
@@ -336,6 +342,7 @@ export default function ProfilePage() {
             )}
             {!confirmDelete ? (
               <button
+                ref={deletePanel.buttonRef}
                 type="button"
                 className="btn-danger-outline"
                 onClick={() => {
@@ -347,19 +354,19 @@ export default function ProfilePage() {
               </button>
             ) : (
               <div className="inline-confirm">
-                <p>
+                <p ref={deletePanel.panelRef} tabIndex={-1}>
                   Are you sure you want to permanently delete{' '}
                   <strong>{user?.email}</strong>?
                 </p>
                 <div className="form-actions">
-                  <button
+                  <ActionButton
                     type="button"
                     className="btn-danger"
-                    disabled={deleting}
+                    inactive={deleting}
                     onClick={handleDeleteAccount}
                   >
                     {deleting ? 'Deleting…' : 'Yes, delete my account'}
-                  </button>
+                  </ActionButton>
                   <button
                     type="button"
                     className="btn-secondary"

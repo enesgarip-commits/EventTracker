@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { listEventsRequest, listGroupsRequest } from '../api/client';
+import ActionButton from '../components/ActionButton';
 import AddToCalendarButton from '../components/AddToCalendarButton';
 import AppHeader from '../components/AppHeader';
 import StatusBadge from '../components/StatusBadge';
@@ -255,6 +256,7 @@ function GroupFilterMenu({
 }) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef(null);
+  const triggerRef = useRef(null);
 
   useEffect(() => {
     if (!open) {
@@ -268,6 +270,7 @@ function GroupFilterMenu({
     function handleKeyDown(event) {
       if (event.key === 'Escape') {
         setOpen(false);
+        triggerRef.current.focus();
       }
     }
     document.addEventListener('mousedown', handlePointerDown);
@@ -277,6 +280,13 @@ function GroupFilterMenu({
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [open]);
+
+  function handleBlur(event) {
+    const next = event.relatedTarget;
+    if (next && !containerRef.current.contains(next)) {
+      setOpen(false);
+    }
+  }
 
   let summary = 'All groups';
   if (selectedIds.length === 0) {
@@ -289,9 +299,10 @@ function GroupFilterMenu({
   }
 
   return (
-    <div className="field group-filter" ref={containerRef}>
+    <div className="field group-filter" ref={containerRef} onBlur={handleBlur}>
       <span id="group-filter-label">Groups</span>
       <button
+        ref={triggerRef}
         type="button"
         className="group-filter-trigger"
         aria-labelledby="group-filter-label"
@@ -310,22 +321,22 @@ function GroupFilterMenu({
           aria-label="Filter by group"
         >
           <div className="group-filter-actions">
-            <button
+            <ActionButton
               type="button"
               className="group-filter-link"
               onClick={onSelectAll}
-              disabled={selectedIds.length === groups.length}
+              inactive={selectedIds.length === groups.length}
             >
               Select all
-            </button>
-            <button
+            </ActionButton>
+            <ActionButton
               type="button"
               className="group-filter-link"
               onClick={onClearAll}
-              disabled={selectedIds.length === 0}
+              inactive={selectedIds.length === 0}
             >
               Clear
-            </button>
+            </ActionButton>
           </div>
           <ul className="group-filter-list">
             {groups.map((group) => {

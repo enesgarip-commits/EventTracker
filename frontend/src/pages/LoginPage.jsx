@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import ActionButton from '../components/ActionButton';
 import { LogoMark } from '../components/Icons';
 import { useAuth } from '../context/AuthContext';
 import { afterLoginPath } from '../utils/afterLogin';
@@ -71,13 +72,13 @@ export default function LoginPage() {
             />
           </label>
 
-          <button
+          <ActionButton
             type="submit"
             className="btn-primary btn-block"
-            disabled={submitting}
+            inactive={submitting}
           >
             {submitting ? 'Logging in…' : 'Log in'}
-          </button>
+          </ActionButton>
         </form>
 
         <div className="auth-footer">
