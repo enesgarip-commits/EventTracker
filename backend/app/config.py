@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     jwt_secret: str = ""
     jwt_ttl_days: int = 7  # FR-2: sessions last up to 7 days
 
+    # Sender of alert emails and organizer of calendar invites (FR-23)
+    mail_from: str = "no-reply@eventtracker.example"
+
     # FR-2 / FR-7: block after 5 failures within 15 minutes
     rate_limit_max_attempts: int = 5
     rate_limit_window_minutes: int = 15
