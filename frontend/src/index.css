@@ -213,6 +213,11 @@ a {
   pointer-events: none;
 }
 
+/* Less faded, so the focus ring stays easy to see. */
+[aria-disabled='true']:focus-visible {
+  opacity: 0.8;
+}
+
 .btn-block {
   width: 100%;
 }
