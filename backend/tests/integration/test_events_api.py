@@ -7,8 +7,15 @@ import pytest
 from icalendar import Calendar
 from sqlalchemy import select
 
-from app.models import Channel, JobStatus, Membership, NotificationJob, User
-
+from app.models import (
+    Channel,
+    DeliveryLog,
+    EventChange,
+    JobStatus,
+    Membership,
+    NotificationJob,
+    User,
+)
 
 def signup(client, email: str, name: str = "User") -> dict:
     body = {"name": name, "email": email, "password": "secret123"}
@@ -525,3 +532,64 @@ def test_calendar_sync_toggle_enqueues_email_ics_for_new_events(client, db, ayse
 def test_empty_membership_patch_is_422(client, mehmet, chess):
     res = client.patch(f"/groups/{chess['id']}/membership", json={}, headers=mehmet)
     assert res.status_code == 422
+# ---------------- notification jobs (issue #21) ----------------
+
+
+def recipients(db) -> list[int]:
+    return sorted(db.scalars(select(NotificationJob.recipient_id)))
+
+
+def user_id(client, headers) -> int:
+    return client.get("/auth/me", headers=headers).json()["id"]
+
+
+def test_change_queues_jobs_and_keeps_the_response(client, db, ayse, mehmet, practice):
+    response = client.patch(
+        f"/events/{practice['id']}", json={"location": "Hall A"}, headers=ayse
+    )
+
+    assert response.status_code == 200
+    assert response.json().keys() == practice.keys()
+    assert response.json()["members_to_notify"] == 2
+    assert recipients(db) == [user_id(client, ayse), user_id(client, mehmet)]
+
+
+def test_deleted_account_takes_its_queued_jobs_along(client, db, ayse, mehmet, practice):
+    client.post(f"/events/{practice['id']}/cancel", headers=ayse)
+    for job in db.scalars(select(NotificationJob)):
+        job.logs.append(DeliveryLog(attempt_no=1, success=False))
+    db.commit()
+
+    assert client.delete("/auth/me", headers=mehmet).status_code == 204
+
+    # SQLite gives Mehmet's id to the next new user, who must not get his alert.
+    signup(client, "zeynep@uni.edu")
+    assert recipients(db) == [user_id(client, ayse)]
+    assert db.query(DeliveryLog).count() == 1
+
+
+def test_history_outlives_the_organizer_who_changed_it(client, db, ayse, mehmet, chess, practice):
+    client.patch(f"/events/{practice['id']}", json={"location": "Hall A"}, headers=ayse)
+    client.patch(
+        f"/groups/{chess['id']}/members/{user_id(client, mehmet)}",
+        json={"role": "ORGANIZER"},
+        headers=ayse,
+    )
+
+    assert client.delete("/auth/me", headers=ayse).status_code == 204
+
+    assert db.scalars(select(EventChange.changed_by_id)).all() == [None]
+    assert recipients(db) == [user_id(client, mehmet)]
+
+
+def test_group_deleted_with_its_only_member_takes_its_jobs_along(client, db):
+    zeynep = signup(client, "zeynep@uni.edu")
+    group = client.post("/groups", json={"name": "Solo"}, headers=zeynep).json()
+    event = create(client, zeynep, group["id"]).json()
+    client.patch(f"/events/{event['id']}", json={"location": "Hall A"}, headers=zeynep)
+    assert len(recipients(db)) == 1
+
+    assert client.delete("/auth/me", headers=zeynep).status_code == 204
+
+    assert recipients(db) == []
+    assert db.query(EventChange).count() == 0

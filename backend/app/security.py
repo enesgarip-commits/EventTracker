@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from typing import NamedTuple
 
 import bcrypt
 import jwt
@@ -28,8 +29,18 @@ class InvalidToken(Exception):
     pass
 
 
+class TokenClaims(NamedTuple):
+    user_id: int
+    account_created_at: datetime
+
+
 class TokenService:
-    """Creates and decodes JWT access tokens that expire after `ttl` (FR-2)."""
+    """Creates and decodes JWT access tokens that expire after `ttl` (FR-2).
+
+    SQLite can give a deleted user's id to a later sign-up, so the id alone
+    does not identify an account. The token also carries the exact creation
+    time of the account; "iat" is no substitute, it has whole seconds only.
+    """
 
     ALGORITHM = "HS256"
 
@@ -37,15 +48,25 @@ class TokenService:
         self._secret_key = secret_key
         self._ttl = ttl
 
-    def create(self, user_id: int, now: datetime | None = None) -> str:
+    def create(
+        self, user_id: int, account_created_at: datetime, now: datetime | None = None
+    ) -> str:
         now = now or datetime.now(UTC)
-        payload = {"sub": str(user_id), "iat": now, "exp": now + self._ttl}
+        payload = {
+            "sub": str(user_id),
+            "account_created_at": account_created_at.isoformat(),
+            "iat": now,
+            "exp": now + self._ttl,
+        }
         return jwt.encode(payload, self._secret_key, algorithm=self.ALGORITHM)
 
-    def decode(self, token: str) -> int:
+    def decode(self, token: str) -> TokenClaims:
         try:
             payload = jwt.decode(token, self._secret_key, algorithms=[self.ALGORITHM])
-            return int(payload["sub"])
+            return TokenClaims(
+                user_id=int(payload["sub"]),
+                account_created_at=datetime.fromisoformat(payload["account_created_at"]),
+            )
         except (jwt.PyJWTError, KeyError, ValueError) as exc:
             raise InvalidToken("Invalid or expired token") from exc
 

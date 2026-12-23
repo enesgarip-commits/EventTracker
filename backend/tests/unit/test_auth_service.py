@@ -62,7 +62,7 @@ def test_register_accepts_a_password_of_exactly_72_bytes(service):
 def test_authenticate_returns_token_for_valid_credentials(service):
     user = service.register("Ayse", "ayse@uni.edu", "secret123")
     token = service.authenticate("ayse@uni.edu", "secret123")
-    assert TokenService(SECRET).decode(token) == user.id
+    assert TokenService(SECRET).decode(token).user_id == user.id
 
 
 def test_authenticate_rejects_wrong_password(service):

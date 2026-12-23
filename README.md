@@ -66,6 +66,24 @@ Open http://localhost:5173. Vite forwards every `/api` request to the backend on
 - The network must be marked Private (Windows) and must not isolate clients. Campus and guest Wi-Fi often block devices from reaching each other; a phone hotspot works instead.
 - Invite links use the address the organizer opened the app with, so share them from the Network address, not from `localhost`.
 
+## Turn on real emails
+By default alerts are only written to the server log. To send real emails through [Brevo](https://www.brevo.com):
+1. Create a free Brevo account. The free plan sends at most 300 emails a day, and every member counts as one email per change.
+2. Under **Senders, Domains & Dedicated IPs**, add the address alerts come from and verify it with the code Brevo sends you. An address on your own authenticated domain works best. Brevo replaces free addresses such as `@gmail.com` with one of its own, so the mail may land in spam.
+3. Under **Settings → SMTP & API → API keys**, create an **API key**. It starts with `xkeysib-`. The SMTP key on the same page does not work here.
+4. Set these in `backend/.env` and restart the server:
+   ```
+   EMAIL_NOTIFIER=brevo
+   BREVO_API_KEY=xkeysib-...
+   MAIL_FROM=the-verified-sender@example.com
+   APP_URL=http://192.168.1.15:5173
+   ```
+   `APP_URL` must be the Network address from step 3 of the setup. A link to `localhost` does not open on a phone.
+
+The server refuses to start if the key or the sender is missing. If Brevo answers 401 although the key is right, check **Security → Authorized IPs** in Brevo.
+
+Never commit the key. `backend/.env` is ignored by git, so keep it only there. If it leaks, delete it in Brevo and create a new one.
+
 ## Demo Data
 Fill the database with demo users, groups and events (run from `backend/`):
 ```bash
@@ -94,6 +112,15 @@ pytest --cov=app --cov-report=term-missing
 ruff check .                     # lint; CI runs both on every PR
 ```
 
+### End-to-end tests
+These open a real browser and use the app like a user would: sign up, join a group, create, change and cancel events. Install the backend first, as in the setup above. Then, from `frontend/`:
+```bash
+npm install
+npx playwright install chromium       # only the first time
+npm run test:e2e
+```
+Every test runs in a phone-sized and a desktop window. The tests start their own servers with a new, empty database, so your own data is safe and no real emails are sent. GitHub runs them on every pull request.
+
 ## Running for a demo or load test
 Start the server as one process without `--reload`:
 ```bash
@@ -103,11 +130,14 @@ uvicorn app.main:app --port 8000
 - `--reload` watches the files and restarts the server on every change. Leave it out for a demo or a load test.
 - `--reload` and `--workers` don't combine. Uvicorn ignores `--workers` when reloading is on.
 - Don't add `--workers` while the app uses SQLite. bcrypt runs outside Python's GIL, so one process already hashes passwords on every CPU core. In the 50-user load test on Windows, `--workers 4` didn't make login faster, but it made the slowest sign-ups slower (p95 1300 ms instead of 320 to 330 ms). It also crashes some workers at start-up when the database is new, because each worker creates the tables at the same time. See issue #45.
+- Run only one server per database. Each server sends the queued alerts, so with two servers members get every alert twice.
 
 Run the load test from a second terminal while the server is running:
 ```bash
 cd backend
 locust -f tests/performance/locustfile.py --host http://127.0.0.1:8000 \
-       --headless -u 50 -r 5 -t 60s --html perf_report.html --csv perf
+       --headless -u 100 -r 5 -t 80s --html perf_report.html --csv perf
 ```
+The last line says PASSED or FAILED against NFR-1: 95% of requests under 500 ms and fewer than 1% errors, with 100 users.
+
 For numbers you can compare, start each run from an empty database. Stop the server, delete `backend/eventtracker.db`, then start it again.
