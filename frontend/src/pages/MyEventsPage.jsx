@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { listEventsRequest, listGroupsRequest } from '../api/client';
+import AddToCalendarButton from '../components/AddToCalendarButton';
 import AppHeader from '../components/AppHeader';
 import StatusBadge from '../components/StatusBadge';
 import {
@@ -429,6 +430,7 @@ function EventCard({ event, day }) {
             Edit or cancel
           </Link>
         )}
+        <AddToCalendarButton eventId={event.id} className="event-edit" />
       </div>
     </li>
   );
