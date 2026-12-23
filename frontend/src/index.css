@@ -1428,24 +1428,6 @@ a {
   font-weight: 700;
 }
 
-.group-feedback {
-  margin: 12px 0 0;
-}
-
-.inline-confirm {
-  margin-top: 12px;
-  padding: 14px;
-  border: 1px solid var(--gray-200);
-  border-radius: var(--radius-sm);
-  background-color: var(--gray-50);
-}
-
-.inline-confirm p {
-  margin: 0 0 10px;
-  color: var(--gray-700);
-  font-size: 0.93rem;
-}
-
 /* ---------------------------------------------------------------------------
    Profile page (US-02, FR-3, FR-4, NFR-4)
    ------------------------------------------------------------------------- */
@@ -1515,6 +1497,36 @@ a {
 }
 
 .saved-phone-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--gray-200);
+  border-radius: var(--radius-sm);
+  background-color: var(--gray-50);
+}
+
+.saved-phone-label {
+  display: block;
+  color: var(--gray-500);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.saved-phone-value {
+  font-size: 1rem;
+  color: var(--gray-900);
+}
+
+.profile-privacy {
+  margin: 12px 0 0;
+  color: var(--gray-500);
+  font-size: 0.86rem;
+}
+
 /* ---------------------------------------------------------------------------
    What changed, event details and change history (US-08, US-12, FR-16, FR-20)
    ------------------------------------------------------------------------- */
@@ -1597,30 +1609,6 @@ a {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-top: 14px;
-  padding: 12px 14px;
-  border: 1px solid var(--gray-200);
-  border-radius: var(--radius-sm);
-  background-color: var(--gray-50);
-}
-
-.saved-phone-label {
-  display: block;
-  color: var(--gray-500);
-  font-size: 0.8rem;
-  font-weight: 600;
-}
-
-.saved-phone-value {
-  font-size: 1rem;
-  color: var(--gray-900);
-}
-
-.profile-privacy {
-  margin: 12px 0 0;
-  color: var(--gray-500);
-  font-size: 0.86rem;
   gap: 8px;
   margin-bottom: 8px;
 }
@@ -1643,5 +1631,4 @@ a {
 .diff-label {
   color: var(--gray-600);
   font-weight: 600;
-}
 }
