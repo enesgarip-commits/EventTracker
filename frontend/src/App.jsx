@@ -14,6 +14,7 @@ import MyEventsPage from './pages/MyEventsPage';
 import EventDetailPage from './pages/EventDetailPage';
 import EventFormPage from './pages/EventFormPage';
 import GroupsPage from './pages/GroupsPage';
+import HelpPage from './pages/HelpPage';
 import ProfilePage from './pages/ProfilePage';
 import InvitePage from './pages/InvitePage';
 import { afterLoginPath } from './utils/afterLogin';
@@ -89,6 +90,7 @@ export default function App() {
           {protectedRoute('/events/:eventId/edit', <EventFormPage />)}
           {protectedRoute('/groups', <GroupsPage />)}
           {protectedRoute('/profile', <ProfilePage />)}
+          <Route path="/help" element={<HelpPage />} />
           <Route
             path="/join"
             element={<Navigate to="/groups#join-group" replace />}

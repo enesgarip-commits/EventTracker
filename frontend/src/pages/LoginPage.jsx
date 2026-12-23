@@ -85,6 +85,9 @@ export default function LoginPage() {
           <Link to="/signup" state={location.state} className="text-link">
             Sign up
           </Link>
+          <Link to="/help" state={location.state} className="muted-link">
+            Help
+          </Link>
           <Link to="/" className="muted-link">
             Back
           </Link>

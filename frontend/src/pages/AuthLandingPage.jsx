@@ -30,6 +30,9 @@ export default function AuthLandingPage() {
           <Link to="/signup" className="btn-secondary btn-block">
             Sign up
           </Link>
+          <Link to="/help" className="muted-link">
+            Help
+          </Link>
         </div>
       </section>
       <ul className="landing-features">
