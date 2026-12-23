@@ -184,6 +184,30 @@ test('a page shows changes when the student comes back to it', async ({
   await expect(eventCard(studentPage, 'Chess practice')).toBeVisible();
 });
 
+test('a group joined elsewhere appears when the student comes back', async ({
+  page,
+  request,
+}) => {
+  const organizer = await signUp(request, 'Organizer');
+  const student = await signUp(request, 'Student');
+  const group = await createGroup(request, organizer, 'Book Club');
+  await createEvent(request, organizer, group);
+  await logIn(page, student);
+  await expect(page.getByText('You are not in any group yet')).toBeVisible();
+
+  await joinGroup(request, student, group);
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(eventCard(page, 'Chess practice')).toBeVisible();
+
+  // Coming back without a connection keeps the list and shows no error.
+  await page.route('**/api/**', (route) => route.abort());
+  const failed = page.waitForEvent('requestfailed');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await failed;
+  await expect(page.getByRole('alert')).toBeHidden();
+  await expect(eventCard(page, 'Chess practice')).toBeVisible();
+});
+
 test('a wrong event link says that there is no such event', async ({
   studentPage,
 }) => {

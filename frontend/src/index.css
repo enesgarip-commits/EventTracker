@@ -1553,13 +1553,6 @@ a {
   transition: background-color 0.15s;
 }
 
-/* Makes the area that reacts to a tap 44px high (NFR-6). */
-.switch-control::after {
-  content: '';
-  position: absolute;
-  inset: -7px 0;
-}
-
 /* The switch is 30px high; this makes the area to tap 44px. */
 .switch-control::before {
   content: '';
@@ -1626,7 +1619,9 @@ a {
    What changed, event details and change history (US-08, US-12, FR-16, FR-20)
    ------------------------------------------------------------------------- */
 .event-title-link {
-  padding: 10px 0; /* a larger tap area; does not move other lines */
+  /* A larger tap area that does not move the lines around it (NFR-6). */
+  margin: -10px 0;
+  padding: 10px 0;
   color: inherit;
   text-decoration: none;
 }

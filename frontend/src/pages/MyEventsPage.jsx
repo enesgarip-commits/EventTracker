@@ -98,13 +98,19 @@ export default function MyEventsPage() {
   useEffect(() => {
     let cancelled = false;
     listGroupsRequest()
-      .then((data) => !cancelled && setGroups(data))
+      .then((data) => {
+        if (!cancelled) {
+          setGroups(data);
+          setError('');
+        }
+      })
       .catch((err) => !cancelled && setError(err.message));
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [returnCount]);
 
+  // Runs again after every load of the groups, so also when the user returns.
   useEffect(() => {
     if (!groups?.length) {
       return undefined;
@@ -121,7 +127,7 @@ export default function MyEventsPage() {
     return () => {
       cancelled = true;
     };
-  }, [groups, filters.period, returnCount]);
+  }, [groups, filters.period]);
 
   function updateFilters(change) {
     const next = { ...filters, ...change };
@@ -166,7 +172,8 @@ export default function MyEventsPage() {
         }
       />
 
-      {error && (
+      {/* A failed refresh does not matter while there are events to show. */}
+      {error && events === null && (
         <p className="form-error" role="alert">
           {error}
         </p>

@@ -395,6 +395,7 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
       return;
     }
     setError('');
+    setMembers(null);
     setLoadingMembers(true);
     try {
       setMembers(await listGroupMembersRequest(group.id));
@@ -416,7 +417,7 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
         nextRole
       );
       setMembers((current) =>
-        current.map((m) =>
+        current?.map((m) =>
           m.user_id === updatedMember.user_id ? updatedMember : m
         )
       );
@@ -441,7 +442,9 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
       setError(err.message || 'Unable to update member role.');
     } finally {
       setUpdatingMemberId(null);
-      setConfirmStepDown(false);
+      if (member.user_id === currentUserId) {
+        setConfirmStepDown(false);
+      }
     }
   }
 
@@ -539,9 +542,7 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
             <span>Members and organizers</span>
             <ChevronDownIcon size={18} />
           </summary>
-          {loadingMembers && !members && (
-            <p className="events-empty">Loading members…</p>
-          )}
+          {loadingMembers && <p className="events-empty">Loading members…</p>}
           {members && (
             <ul className="member-list">
               {[...members]
