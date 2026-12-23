@@ -596,3 +596,27 @@ def test_group_deleted_with_its_only_member_takes_its_jobs_along(client, db):
 
     assert recipients(db) == []
     assert db.query(EventChange).count() == 0
+
+
+# ---------------- values that are too large to work with --------------------
+
+
+@pytest.mark.parametrize(
+    "dates",
+    [
+        {"start_at": "0001-01-01T00:00:00+03:00"},
+        {"end_at": "9999-12-31T23:00:00-05:00"},
+        {"repeat_weekly_until": "9999-12-31"},
+    ],
+)
+def test_impossible_dates_are_422(client, ayse, chess, dates):
+    response = client.post(
+        f"/groups/{chess['id']}/events", json=event_body(**dates), headers=ayse
+    )
+    assert response.status_code == 422
+    assert "between 2000 and 2100" in response.text
+
+
+def test_ids_that_do_not_fit_in_the_database_are_422(client, ayse):
+    for path in ("/events/{}", "/events/{}.ics", "/events?group_id={}", "/groups/{}"):
+        assert client.get(path.format(10**20), headers=ayse).status_code == 422

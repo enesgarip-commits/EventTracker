@@ -102,8 +102,28 @@ class RateLimiter:
         return self._recent_failures(key) >= self.max_attempts
 
     def register_failure(self, key: str) -> None:
-        self._db.add(AuthAttempt(key=key, attempted_at=self._clock()))
+        self._add_attempt(key)
         self._db.commit()
+
+    def try_attempt(self, key: str) -> bool:
+        """Count an attempt before its outcome is known; False if none is left.
+
+        Adding the row takes the database's write lock, so attempts sent at the
+        same time are counted one by one. Call `reset` if the attempt succeeds.
+        """
+        self._add_attempt(key)
+        if self._recent_failures(key) > self.max_attempts:
+            self._db.rollback()
+            return False
+        self._db.commit()
+        return True
+
+    def _add_attempt(self, key: str) -> None:
+        now = self._clock()
+        # Expired rows are of no use, and their keys can contain an email (NFR-4).
+        self._db.execute(delete(AuthAttempt).where(AuthAttempt.attempted_at < now - self.window))
+        self._db.add(AuthAttempt(key=key, attempted_at=now))
+        self._db.flush()
 
     def reset(self, key: str) -> None:
         self._db.execute(delete(AuthAttempt).where(AuthAttempt.key == key))

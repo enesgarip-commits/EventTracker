@@ -89,7 +89,7 @@ def test_login_locked_after_five_failures_even_with_right_password(service):
 def test_successful_login_resets_failure_counter(db):
     # Mocking: replace the RateLimiter with a fake to check the interaction
     limiter = MagicMock(spec=RateLimiter)
-    limiter.is_blocked.return_value = False
+    limiter.try_attempt.return_value = True
     service = AuthService(db, PasswordHasher(), TokenService(SECRET), limiter)
     service.register("Ayse", "ayse@uni.edu", "secret123")
     limiter.reset_mock()  # signing up resets the counter too
@@ -97,7 +97,6 @@ def test_successful_login_resets_failure_counter(db):
     service.authenticate("ayse@uni.edu", "secret123")
 
     limiter.reset.assert_called_once_with("login:ayse@uni.edu")
-    limiter.register_failure.assert_not_called()
 
 
 # ---------------- profile ----------------

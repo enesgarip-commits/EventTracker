@@ -19,9 +19,15 @@ from pydantic import (
 
 from app.models import ChangeScope, Event, EventChange, EventStatus, Membership, Role
 
+# Ids above this do not fit in an SQLite integer.
+RowId = Annotated[int, Field(le=2**63 - 1)]
+PersonName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+]
+
 
 class SignupIn(BaseModel):
-    name: str = Field(min_length=1, max_length=100)
+    name: PersonName
     email: EmailStr
     password: str
 
@@ -37,7 +43,7 @@ class TokenOut(BaseModel):
 
 
 class ProfileIn(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=100)
+    name: PersonName | None = None
     phone: str | None = Field(default=None, max_length=30)
     sms_opt_in: bool | None = None
 
@@ -68,8 +74,16 @@ class GroupIn(BaseModel):
 
 def _to_naive_utc(value: datetime) -> datetime:
     """Times with a zone are converted to UTC; times without one are UTC."""
+    _check_year(value)
     if value.tzinfo is not None:
         value = value.astimezone(UTC).replace(tzinfo=None)
+    return value
+
+
+def _check_year(value: date) -> date:
+    """Keeps typing mistakes out, and dates too large to calculate with."""
+    if not 2000 <= value.year <= 2100:
+        raise ValueError("The year must be between 2000 and 2100")
     return value
 
 
@@ -99,7 +113,7 @@ class EventIn(BaseModel):
     start_at: UtcDatetime
     end_at: UtcDatetime
     description: Description | None = None
-    repeat_weekly_until: date | None = None
+    repeat_weekly_until: Annotated[date, AfterValidator(_check_year)] | None = None
 
     @model_validator(mode="after")
     def end_after_start(self) -> "EventIn":

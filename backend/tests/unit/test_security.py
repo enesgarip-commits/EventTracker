@@ -4,7 +4,9 @@ from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
+from sqlalchemy import select
 
+from app.models import AuthAttempt
 from app.security import InvalidToken, PasswordHasher, RateLimiter, TokenService
 
 SECRET = "test-secret-key-that-is-at-least-32-bytes"
@@ -125,3 +127,32 @@ def test_reset_clears_failures(db):
         limiter.register_failure("k")
     limiter.reset("k")
     assert limiter.is_blocked("k") is False
+
+
+def test_attempts_are_refused_after_five(db):
+    limiter = RateLimiter(db, max_attempts=5)
+    assert [limiter.try_attempt("k") for _ in range(6)] == [True] * 5 + [False]
+
+
+def test_refused_attempts_do_not_extend_the_block(db):
+    clock = FakeClock()
+    limiter = RateLimiter(db, max_attempts=5, window=timedelta(minutes=15), clock=clock)
+    for _ in range(5):
+        limiter.try_attempt("k")
+    clock.advance(minutes=14)
+    assert limiter.try_attempt("k") is False
+
+    clock.advance(minutes=2)
+
+    assert limiter.try_attempt("k") is True
+
+
+def test_expired_attempts_are_deleted(db):
+    clock = FakeClock()
+    limiter = RateLimiter(db, window=timedelta(minutes=15), clock=clock)
+    limiter.register_failure("login:a@b.com")
+    clock.advance(minutes=16)
+
+    limiter.register_failure("login:other@b.com")
+
+    assert list(db.scalars(select(AuthAttempt.key))) == ["login:other@b.com"]
