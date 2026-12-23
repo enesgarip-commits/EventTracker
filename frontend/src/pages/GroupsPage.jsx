@@ -15,6 +15,7 @@ import CopyField from '../components/CopyField';
 import {
   BellIcon,
   BellOffIcon,
+  ChevronDownIcon,
   PlusIcon,
   RefreshIcon,
 } from '../components/Icons';
@@ -386,17 +387,6 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
         </button>
       </div>
 
-      {error && (
-        <p className="form-error group-feedback" role="alert">
-          {error}
-        </p>
-      )}
-      {notice && (
-        <p className="form-success group-feedback" role="status">
-          {notice}
-        </p>
-      )}
-
       {isOrganizer && (
         <div className="group-actions">
           <Link to={`/events/new?group=${group.id}`} className="btn-secondary">
@@ -408,7 +398,10 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
 
       {group.passcode && (
         <details className="group-codes">
-          <summary>Passcode and invite link</summary>
+          <summary>
+            <span>Passcode and invite link</span>
+            <ChevronDownIcon size={18} />
+          </summary>
           <CopyField label="Passcode" value={group.passcode} />
           <CopyField
             label="Invite link"
@@ -456,46 +449,64 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
 
       {isOrganizer && (
         <details className="group-codes" onToggle={handleMembersToggle}>
-          <summary>Members and organizers</summary>
+          <summary>
+            <span>Members and organizers</span>
+            <ChevronDownIcon size={18} />
+          </summary>
           {loadingMembers && <p className="events-empty">Loading members…</p>}
           {members && (
             <ul className="member-list">
-              {members.map((member) => {
-                const memberIsOrganizer = member.role === 'ORGANIZER';
-                const busy = updatingMemberId === member.user_id;
-                return (
-                  <li key={member.user_id} className="member-row">
-                    <div className="member-info">
-                      <span>
-                        <strong>{member.name}</strong>
-                        {member.user_id === currentUserId && ' (you)'}
-                      </span>
-                      <span
-                        className={`role-badge role-${member.role.toLowerCase()}`}
+              {[...members]
+                .sort((a, b) => {
+                  const roleDiff =
+                    (b.role === 'ORGANIZER') - (a.role === 'ORGANIZER');
+                  if (roleDiff !== 0) {
+                    return roleDiff;
+                  }
+                  const selfDiff =
+                    (b.user_id === currentUserId) -
+                    (a.user_id === currentUserId);
+                  if (selfDiff !== 0) {
+                    return selfDiff;
+                  }
+                  return a.name.localeCompare(b.name);
+                })
+                .map((member) => {
+                  const memberIsOrganizer = member.role === 'ORGANIZER';
+                  const busy = updatingMemberId === member.user_id;
+                  return (
+                    <li key={member.user_id} className="member-row">
+                      <div className="member-info">
+                        <span>
+                          <strong>{member.name}</strong>
+                          {member.user_id === currentUserId && ' (you)'}
+                        </span>
+                        <span
+                          className={`role-badge role-${member.role.toLowerCase()}`}
+                        >
+                          {memberIsOrganizer ? 'Organizer' : 'Member'}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className={`${memberIsOrganizer ? 'btn-danger-muted' : 'btn-secondary'} btn-compact`}
+                        disabled={busy}
+                        onClick={() =>
+                          handleSetRole(
+                            member,
+                            memberIsOrganizer ? 'MEMBER' : 'ORGANIZER'
+                          )
+                        }
                       >
-                        {memberIsOrganizer ? 'Organizer' : 'Member'}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      className="btn-secondary btn-compact"
-                      disabled={busy}
-                      onClick={() =>
-                        handleSetRole(
-                          member,
-                          memberIsOrganizer ? 'MEMBER' : 'ORGANIZER'
-                        )
-                      }
-                    >
-                      {busy
-                        ? 'Saving…'
-                        : memberIsOrganizer
-                          ? 'Remove organizer'
-                          : 'Make organizer'}
-                    </button>
-                  </li>
-                );
-              })}
+                        {busy
+                          ? 'Saving…'
+                          : memberIsOrganizer
+                            ? 'Remove organizer'
+                            : 'Make organizer'}
+                      </button>
+                    </li>
+                  );
+                })}
             </ul>
           )}
         </details>
@@ -544,6 +555,17 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
           </div>
         )}
       </div>
+
+      {error && (
+        <p className="form-error group-feedback" role="alert">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p className="form-success group-feedback" role="status">
+          {notice}
+        </p>
+      )}
     </li>
   );
 }
