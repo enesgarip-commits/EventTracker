@@ -240,6 +240,7 @@ class GroupOut(BaseModel):
     created_at: datetime
     role: Role
     muted: bool
+    calendar_sync: bool
     passcode: str | None
     invite_token: str | None
 
@@ -254,6 +255,7 @@ class GroupOut(BaseModel):
             created_at=group.created_at,
             role=membership.role,
             muted=membership.muted,
+            calendar_sync=membership.calendar_sync,
             passcode=group.passcode if organizer else None,
             invite_token=group.invite_token if organizer else None,
         )
@@ -282,6 +284,13 @@ class RoleIn(BaseModel):
 
 
 class MembershipIn(BaseModel):
-    """FR-10: mute or unmute alerts from one group."""
+    """FR-10: mute/unmute alerts or toggle calendar sync (.ics emails for new events)."""
 
-    muted: bool
+    muted: bool | None = None
+    calendar_sync: bool | None = None
+
+    @model_validator(mode="after")
+    def at_least_one_setting(self) -> "MembershipIn":
+        if self.muted is None and self.calendar_sync is None:
+            raise ValueError("Send muted and/or calendar_sync")
+        return self

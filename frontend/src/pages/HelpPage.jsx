@@ -98,14 +98,24 @@ export default function HelpPage() {
       </section>
 
       <section className="card help-section">
-        <h2 className="card-title">Add an event to your calendar</h2>
-        <p>
-          Press “Add to calendar” on the event and open the downloaded file with
-          your calendar app. Each file holds one event, so add the events of a
-          weekly series one by one. Your calendar does not update by itself:
-          after a change, press “Add to calendar” again or open the file in the
-          alert email.
-        </p>
+        <h2 className="card-title">Add events to your calendar</h2>
+        <ul>
+          <li>
+            <strong>One event:</strong> press “Add to calendar” on the event and
+            open the downloaded file with your calendar app.
+          </li>
+          <li>
+            <strong>All events of a group:</strong> open Groups and press “Add
+            to calendar” on the group. This downloads its upcoming events and
+            turns on calendar sync: you then get an email with a calendar file
+            for every new event. Press “Calendar sync on” to stop these emails.
+          </li>
+          <li>
+            Your calendar does not update by itself. After a change, open the
+            file in the alert email or press “Add to calendar” on the event
+            again.
+          </li>
+        </ul>
       </section>
 
       <section className="card help-section">
@@ -120,8 +130,9 @@ export default function HelpPage() {
             Changing several events of a weekly series at once sends one email.
           </li>
           <li>
-            There is no alert for a new event, or when only the title or the
-            description changes.
+            There is no alert when only the title or the description changes.
+            For new events, you only get an email if you turned on calendar sync
+            for the group.
           </li>
           <li>
             No email? Look in your spam or junk folder and mark the alert as not

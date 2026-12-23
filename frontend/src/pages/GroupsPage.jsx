@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   createGroupRequest,
+  downloadGroupIcsRequest,
   joinGroupRequest,
   leaveGroupRequest,
   listGroupMembersRequest,
   listGroupsRequest,
   regeneratePasscodeRequest,
+  setGroupCalendarSyncRequest,
   setGroupMutedRequest,
   setMemberRoleRequest,
 } from '../api/client';
@@ -16,6 +18,7 @@ import CopyField from '../components/CopyField';
 import {
   BellIcon,
   BellOffIcon,
+  CalendarIcon,
   ChevronDownIcon,
   PlusIcon,
   RefreshIcon,
@@ -280,6 +283,8 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [muting, setMuting] = useState(false);
+  const [syncingCalendar, setSyncingCalendar] = useState(false);
+  const [downloadingIcs, setDownloadingIcs] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const leavePanel = usePanelFocus(confirmLeave);
@@ -310,6 +315,44 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
       setError(err.message || 'Unable to update alert settings.');
     } finally {
       setMuting(false);
+    }
+  }
+
+  async function handleToggleCalendarSync() {
+    setError('');
+    setNotice('');
+    setSyncingCalendar(true);
+    const nextEnabled = !group.calendar_sync;
+    try {
+      const updated = await setGroupCalendarSyncRequest(group.id, nextEnabled);
+      onUpdated(updated);
+      if (nextEnabled) {
+        await downloadGroupIcsRequest(group.id);
+        setNotice(
+          'Calendar sync enabled and upcoming events downloaded (.ics). New events in this group will also be emailed to you as .ics invites.'
+        );
+      } else {
+        setNotice(
+          'Calendar sync turned off. New events in this group will not be emailed as .ics invites.'
+        );
+      }
+    } catch (err) {
+      setError(err.message || 'Unable to update calendar sync.');
+    } finally {
+      setSyncingCalendar(false);
+    }
+  }
+
+  async function handleDownloadGroupIcs() {
+    setError('');
+    setNotice('');
+    setDownloadingIcs(true);
+    try {
+      await downloadGroupIcsRequest(group.id);
+    } catch (err) {
+      setError(err.message || 'Unable to download group calendar.');
+    } finally {
+      setDownloadingIcs(false);
     }
   }
 
@@ -554,17 +597,49 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
 
       <div className="group-footer">
         {!confirmLeave ? (
-          <button
-            ref={leavePanel.buttonRef}
-            type="button"
-            className="btn-danger-outline btn-compact"
-            onClick={() => {
-              setError('');
-              setConfirmLeave(true);
-            }}
-          >
-            Leave group
-          </button>
+          <>
+            <div className="group-footer-calendar">
+              <ActionButton
+                type="button"
+                className={`btn-secondary btn-compact${group.calendar_sync ? ' calendar-sync-active' : ''}`}
+                title={
+                  group.calendar_sync
+                    ? 'Click to turn off calendar sync for new events'
+                    : 'Download upcoming events (.ics) and receive new events by email'
+                }
+                inactive={syncingCalendar}
+                onClick={handleToggleCalendarSync}
+              >
+                <CalendarIcon size={15} />
+                {syncingCalendar
+                  ? 'Saving…'
+                  : group.calendar_sync
+                    ? 'Calendar sync on'
+                    : 'Add to calendar'}
+              </ActionButton>
+              {group.calendar_sync && (
+                <ActionButton
+                  type="button"
+                  className="btn-secondary btn-compact"
+                  inactive={downloadingIcs}
+                  onClick={handleDownloadGroupIcs}
+                >
+                  {downloadingIcs ? 'Downloading…' : 'Download .ics'}
+                </ActionButton>
+              )}
+            </div>
+            <button
+              ref={leavePanel.buttonRef}
+              type="button"
+              className="btn-danger-outline btn-compact"
+              onClick={() => {
+                setError('');
+                setConfirmLeave(true);
+              }}
+            >
+              Leave group
+            </button>
+          </>
         ) : (
           <div
             className="inline-confirm group-leave-confirm"

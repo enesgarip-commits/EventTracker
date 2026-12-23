@@ -125,11 +125,28 @@ class GroupService:
 
     def set_muted(self, user: User, group_id: int, muted: bool) -> Membership:
         """FR-10: a muted member still sees the group's events but gets no alerts."""
+        return self.update_membership(user, group_id, muted=muted)
+
+    def update_membership(
+        self,
+        user: User,
+        group_id: int,
+        *,
+        muted: bool | None = None,
+        calendar_sync: bool | None = None,
+    ) -> Membership:
+        """Update per-group member preferences (mute and/or calendar sync)."""
         membership = self.get_for(user, group_id)
-        if muted:
-            membership.mute()
-        else:
-            membership.unmute()
+        if muted is not None:
+            if muted:
+                membership.mute()
+            else:
+                membership.unmute()
+        if calendar_sync is not None:
+            if calendar_sync:
+                membership.enable_calendar_sync()
+            else:
+                membership.disable_calendar_sync()
         self._db.commit()
         return membership
 

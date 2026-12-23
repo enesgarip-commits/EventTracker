@@ -120,7 +120,10 @@ def update_my_membership(
     groups: GroupService = Depends(get_group_service),
 ) -> GroupOut:
     try:
-        return GroupOut.from_membership(groups.set_muted(user, group_id, body.muted))
+        membership = groups.update_membership(
+            user, group_id, muted=body.muted, calendar_sync=body.calendar_sync
+        )
+        return GroupOut.from_membership(membership)
     except GroupNotFound as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
 
