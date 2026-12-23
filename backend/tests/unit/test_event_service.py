@@ -441,6 +441,30 @@ def test_all_future_changes_this_and_later_occurrences(events, ayse, chess):
     assert fourth.start_at == FIRST_START + timedelta(weeks=3, hours=1)
 
 
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"start_at": FIRST_START + timedelta(minutes=90)},
+        {"end_at": FIRST_START + timedelta(minutes=30)},
+    ],
+)
+def test_all_future_cannot_end_a_shorter_week_before_it_starts(events, ayse, chess, changes):
+    first, second, third = weekly(events, ayse, chess, weeks=2)
+    second_start = second.start_at
+    events.edit(ayse, second.id, {"end_at": second_start + timedelta(hours=1)})
+
+    with pytest.raises(InvalidEvent, match="24 Dec 2026"):
+        events.edit(ayse, first.id, changes, scope=ChangeScope.THIS_AND_FUTURE)
+
+    # Nothing is saved, also not for the weeks that would have been fine.
+    assert [o.start_at for o in (first, second, third)] == [
+        FIRST_START,
+        second_start,
+        FIRST_START + timedelta(weeks=2),
+    ]
+    assert first.history == third.history == []
+
+
 def test_all_future_keeps_each_occurrence_status_when_only_title_changes(
     events, ayse, chess
 ):
