@@ -28,14 +28,14 @@ export default function InvitePage() {
       <section className="card" aria-live="polite">
         {!group && !error && <p className="events-empty">Joining the group…</p>}
         {group && (
-          <p className="form-success" role="status">
+          <p className="form-success">
             You are now a member of <strong>{group.name}</strong>.{' '}
             <Link to="/groups">See your groups</Link>
           </p>
         )}
         {error && (
           <>
-            <p className="form-error" role="alert">
+            <p className="form-error">
               {error}. The link may be old: ask the organizer for a new one.
             </p>
             <Link to="/groups#join-group" className="text-link">

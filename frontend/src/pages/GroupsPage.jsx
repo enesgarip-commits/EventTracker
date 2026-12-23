@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   createGroupRequest,
@@ -12,6 +12,7 @@ import {
   setGroupMutedRequest,
   setMemberRoleRequest,
 } from '../api/client';
+import ActionButton from '../components/ActionButton';
 import AppHeader from '../components/AppHeader';
 import CopyField from '../components/CopyField';
 import {
@@ -22,8 +23,10 @@ import {
   PlusIcon,
   RefreshIcon,
 } from '../components/Icons';
+import StatusMessage from '../components/StatusMessage';
 import { useAuth } from '../context/AuthContext';
 import { inviteLink } from '../utils/inviteLink';
+import { usePanelFocus } from '../utils/usePanelFocus';
 
 const PASSCODE_LENGTH = 6;
 
@@ -43,6 +46,7 @@ export default function GroupsPage() {
   const [createError, setCreateError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [created, setCreated] = useState(null);
+  const groupsHeading = useRef(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -70,7 +74,12 @@ export default function GroupsPage() {
   useEffect(() => {
     if (!loading && location.hash) {
       const target = document.getElementById(location.hash.slice(1));
-      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const lessMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({
+        behavior: lessMotion.matches ? 'auto' : 'smooth',
+        block: 'start',
+      });
     }
   }, [loading, location.hash]);
 
@@ -122,6 +131,7 @@ export default function GroupsPage() {
 
   function handleGroupLeft(groupId) {
     setGroups((current) => current.filter((g) => g.id !== groupId));
+    groupsHeading.current.focus();
     if (created?.id === groupId) {
       setCreated(null);
     }
@@ -132,7 +142,12 @@ export default function GroupsPage() {
       <AppHeader title="Groups" />
 
       <section aria-labelledby="mine-heading">
-        <h2 id="mine-heading" className="card-title">
+        <h2
+          id="mine-heading"
+          ref={groupsHeading}
+          tabIndex={-1}
+          className="card-title"
+        >
           My groups
         </h2>
         {loading && <p className="events-empty">Loading…</p>}
@@ -162,6 +177,7 @@ export default function GroupsPage() {
 
       <section
         id="join-group"
+        tabIndex={-1}
         className="card action-card section-card"
         aria-labelledby="join-heading"
       >
@@ -182,9 +198,13 @@ export default function GroupsPage() {
             onChange={(e) => setPasscode(e.target.value.toUpperCase())}
             placeholder="Passcode (e.g. ABC123)"
           />
-          <button type="submit" className="btn-primary" disabled={joining}>
+          <ActionButton
+            type="submit"
+            className="btn-primary"
+            inactive={joining}
+          >
             {joining ? 'Joining…' : 'Join'}
-          </button>
+          </ActionButton>
         </form>
         <p className="action-card-hint">
           Ask the group's organizer for the 6-character passcode.
@@ -194,15 +214,18 @@ export default function GroupsPage() {
             {joinError}
           </p>
         )}
-        {joined && (
-          <p className="form-success action-card-feedback" role="status">
-            You joined <strong>{joined.name}</strong>.
-          </p>
-        )}
+        <StatusMessage className="form-success action-card-feedback">
+          {joined && (
+            <>
+              You joined <strong>{joined.name}</strong>.
+            </>
+          )}
+        </StatusMessage>
       </section>
 
       <section
         id="create-group"
+        tabIndex={-1}
         className="card action-card"
         aria-labelledby="create-heading"
       >
@@ -219,28 +242,38 @@ export default function GroupsPage() {
             onChange={(e) => setName(e.target.value)}
             placeholder="Group name (e.g. Chess Club)"
           />
-          <button type="submit" className="btn-primary" disabled={submitting}>
+          <ActionButton
+            type="submit"
+            className="btn-primary"
+            inactive={submitting}
+          >
             {submitting ? 'Creating…' : 'Create'}
-          </button>
+          </ActionButton>
         </form>
         {createError && (
           <p className="form-error action-card-feedback" role="alert">
             {createError}
           </p>
         )}
-        {created && (
-          <div className="form-success action-card-feedback" role="status">
-            <p>
-              <strong>{created.name}</strong> is ready. Share the passcode or
-              the invite link with your members.
-            </p>
-            <CopyField label="Passcode" value={created.passcode} />
-            <CopyField
-              label="Invite link"
-              value={inviteLink(created.invite_token)}
-            />
-          </div>
-        )}
+        <div className={created ? 'form-success action-card-feedback' : ''}>
+          <StatusMessage className="">
+            {created && (
+              <>
+                <strong>{created.name}</strong> is ready. Share the passcode or
+                the invite link with your members.
+              </>
+            )}
+          </StatusMessage>
+          {created && (
+            <>
+              <CopyField label="Passcode" value={created.passcode} />
+              <CopyField
+                label="Invite link"
+                value={inviteLink(created.invite_token)}
+              />
+            </>
+          )}
+        </div>
       </section>
     </main>
   );
@@ -254,13 +287,16 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
   const [downloadingIcs, setDownloadingIcs] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const leavePanel = usePanelFocus(confirmLeave);
   const [confirmRegen, setConfirmRegen] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
+  const regenPanel = usePanelFocus(confirmRegen);
 
   const [members, setMembers] = useState(null);
   const [loadingMembers, setLoadingMembers] = useState(false);
   const [updatingMemberId, setUpdatingMemberId] = useState(null);
 
+  const nameRef = useRef(null);
   const isOrganizer = group.role === 'ORGANIZER';
 
   async function handleToggleMute() {
@@ -391,6 +427,8 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
           invite_token:
             updatedMember.role === 'ORGANIZER' ? group.invite_token : null,
         });
+        // The member list, with the pressed button, is gone now.
+        nameRef.current.focus();
       }
       setNotice(
         updatedMember.role === 'ORGANIZER'
@@ -407,27 +445,28 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
   return (
     <li className="card">
       <div className="group-row">
-        <strong className="group-name">{group.name}</strong>
+        <strong ref={nameRef} tabIndex={-1} className="group-name">
+          {group.name}
+        </strong>
         <span
           className={`role-badge group-role role-${group.role.toLowerCase()}`}
         >
           {isOrganizer ? 'Organizer' : 'Member'}
         </span>
-        <button
+        <ActionButton
           type="button"
           className={`mute-toggle${group.muted ? ' mute-toggle-muted' : ''}`}
-          aria-pressed={group.muted}
           title={
             group.muted ? 'Click to unmute alerts' : 'Click to mute alerts'
           }
-          disabled={muting}
+          inactive={muting}
           onClick={handleToggleMute}
         >
           {group.muted ? <BellOffIcon size={15} /> : <BellIcon size={15} />}
           <span>
             {muting ? 'Saving…' : group.muted ? 'Muted' : 'Alerts on'}
           </span>
-        </button>
+        </ActionButton>
       </div>
 
       {isOrganizer && (
@@ -453,6 +492,7 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
           <div className="regen-section">
             {!confirmRegen ? (
               <button
+                ref={regenPanel.buttonRef}
                 type="button"
                 className="btn-secondary"
                 onClick={() => setConfirmRegen(true)}
@@ -462,19 +502,19 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
               </button>
             ) : (
               <div className="inline-confirm">
-                <p>
+                <p ref={regenPanel.panelRef} tabIndex={-1}>
                   Generate a new passcode and invite link? The old ones will
                   stop working immediately; existing members stay in the group.
                 </p>
                 <div className="form-actions">
-                  <button
+                  <ActionButton
                     type="button"
                     className="btn-primary"
-                    disabled={regenerating}
+                    inactive={regenerating}
                     onClick={handleRegeneratePasscode}
                   >
                     {regenerating ? 'Regenerating…' : 'Yes, regenerate'}
-                  </button>
+                  </ActionButton>
                   <button
                     type="button"
                     className="btn-secondary"
@@ -530,10 +570,10 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
                           {memberIsOrganizer ? 'Organizer' : 'Member'}
                         </span>
                       </div>
-                      <button
+                      <ActionButton
                         type="button"
                         className={`${memberIsOrganizer ? 'btn-danger-muted' : 'btn-secondary'} btn-compact`}
-                        disabled={busy}
+                        inactive={busy}
                         onClick={() =>
                           handleSetRole(
                             member,
@@ -546,7 +586,7 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
                           : memberIsOrganizer
                             ? 'Remove organizer'
                             : 'Make organizer'}
-                      </button>
+                      </ActionButton>
                     </li>
                   );
                 })}
@@ -559,16 +599,15 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
         {!confirmLeave ? (
           <>
             <div className="group-footer-calendar">
-              <button
+              <ActionButton
                 type="button"
                 className={`btn-secondary btn-compact${group.calendar_sync ? ' calendar-sync-active' : ''}`}
-                aria-pressed={group.calendar_sync}
                 title={
                   group.calendar_sync
                     ? 'Click to turn off calendar sync for new events'
                     : 'Download upcoming events (.ics) and receive new events by email'
                 }
-                disabled={syncingCalendar}
+                inactive={syncingCalendar}
                 onClick={handleToggleCalendarSync}
               >
                 <CalendarIcon size={15} />
@@ -577,19 +616,20 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
                   : group.calendar_sync
                     ? 'Calendar sync on'
                     : 'Add to calendar'}
-              </button>
+              </ActionButton>
               {group.calendar_sync && (
-                <button
+                <ActionButton
                   type="button"
                   className="btn-secondary btn-compact"
-                  disabled={downloadingIcs}
+                  inactive={downloadingIcs}
                   onClick={handleDownloadGroupIcs}
                 >
                   {downloadingIcs ? 'Downloading…' : 'Download .ics'}
-                </button>
+                </ActionButton>
               )}
             </div>
             <button
+              ref={leavePanel.buttonRef}
               type="button"
               className="btn-danger-outline btn-compact"
               onClick={() => {
@@ -606,19 +646,19 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
             role="region"
             aria-label="Leave group"
           >
-            <p>
+            <p ref={leavePanel.panelRef} tabIndex={-1}>
               Leave <strong>{group.name}</strong>? Its events will disappear
               from My Events and you will stop receiving alerts.
             </p>
             <div className="form-actions">
-              <button
+              <ActionButton
                 type="button"
                 className="btn-danger"
-                disabled={leaving}
+                inactive={leaving}
                 onClick={handleLeave}
               >
                 {leaving ? 'Leaving…' : 'Yes, leave group'}
-              </button>
+              </ActionButton>
               <button
                 type="button"
                 className="btn-secondary"
@@ -637,11 +677,9 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
           {error}
         </p>
       )}
-      {notice && (
-        <p className="form-success group-feedback" role="status">
-          {notice}
-        </p>
-      )}
+      <StatusMessage className="form-success group-feedback">
+        {notice}
+      </StatusMessage>
     </li>
   );
 }

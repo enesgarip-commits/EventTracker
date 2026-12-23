@@ -212,3 +212,14 @@ def test_deleted_users_token_is_rejected_when_id_is_reused_in_the_same_second(cl
     assert client.get("/auth/me", headers=old).status_code == 401
     new = auth_header(login_token(client, OTHER_SIGNUP))
     assert client.get("/auth/me", headers=new).status_code == 200
+
+
+def test_failed_logins_before_signup_do_not_lock_the_new_account(client):
+    # Issue #4: anyone can enter wrong passwords for an email without an account.
+    body = {"email": SIGNUP["email"], "password": "wrong1234"}
+    codes = [client.post("/auth/login", json=body).status_code for _ in range(6)]
+    assert codes == [401] * 5 + [429]
+
+    signup_token(client)
+    body = {"email": SIGNUP["email"], "password": SIGNUP["password"]}
+    assert client.post("/auth/login", json=body).status_code == 200
