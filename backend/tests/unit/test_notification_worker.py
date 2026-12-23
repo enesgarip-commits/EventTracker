@@ -10,10 +10,12 @@ import time
 from datetime import datetime, timedelta
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import sessionmaker
 
+from app import main
 from app.database import Base, make_engine
 from app.models import (
     Channel,
@@ -457,3 +459,19 @@ def test_300_member_group_is_handed_over_in_time(sessions, make_worker):
     assert statuses(sessions) == [JobStatus.SENT] * 300
     assert len(set(notifier.sent_to)) == len(notifier.sent_to) == 300
     assert elapsed < 12
+
+
+# ---------------- start-up ----------------
+
+
+def worker_is_running() -> bool:
+    return any(thread.name == "notification-worker" for thread in threading.enumerate())
+
+
+def test_only_the_real_server_runs_the_worker(client):
+    assert client.get("/health").status_code == 200
+    assert not worker_is_running()  # `client` uses create_app(), as every API test does
+
+    with TestClient(main.app):
+        assert worker_is_running()
+    assert not worker_is_running()
