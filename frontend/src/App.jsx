@@ -10,6 +10,7 @@ import AuthLandingPage from './pages/AuthLandingPage';
 import LoginPage from './pages/LoginPage';
 import SignupPage from './pages/SignupPage';
 import MyEventsPage from './pages/MyEventsPage';
+import EventDetailPage from './pages/EventDetailPage';
 import EventFormPage from './pages/EventFormPage';
 import GroupsPage from './pages/GroupsPage';
 import JoinGroupPage from './pages/JoinGroupPage';
@@ -84,6 +85,7 @@ export default function App() {
             }
           />
           {protectedRoute('/events/new', <EventFormPage />)}
+          {protectedRoute('/events/:eventId', <EventDetailPage />)}
           {protectedRoute('/events/:eventId/edit', <EventFormPage />)}
           {protectedRoute('/groups', <GroupsPage />)}
           {protectedRoute('/join', <JoinGroupPage />)}
