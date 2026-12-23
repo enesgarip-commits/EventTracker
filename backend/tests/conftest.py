@@ -13,20 +13,18 @@ os.environ["JWT_SECRET"] = "test-only-secret-that-is-at-least-32-characters"
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.database import Base, get_db
+from app.database import Base, get_db, make_engine
 from app.main import create_app
 
 
 @pytest.fixture
 def db():
     """A clean in-memory database session for one test."""
-    engine = create_engine(
+    engine = make_engine(
         "sqlite://",
-        connect_args={"check_same_thread": False},
         poolclass=StaticPool,  # one shared connection, so all sessions see the same data
     )
     Base.metadata.create_all(engine)

@@ -2,7 +2,7 @@
 
 from collections.abc import Iterator
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import get_settings
@@ -12,11 +12,20 @@ class Base(DeclarativeBase):
     """Parent class of every SQLAlchemy model."""
 
 
-def make_engine(url: str):
+def make_engine(url: str, **options):
+    if not url.startswith("sqlite"):
+        return create_engine(url, **options)
     # check_same_thread=False lets FastAPI use the SQLite connection from
     # different worker threads.
-    connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
-    return create_engine(url, connect_args=connect_args)
+    engine = create_engine(url, connect_args={"check_same_thread": False}, **options)
+    event.listen(engine, "connect", _enforce_foreign_keys)
+    return engine
+
+
+def _enforce_foreign_keys(connection, _record) -> None:
+    """SQLite ignores foreign keys, and so every ON DELETE rule in the models,
+    unless each new connection turns them on."""
+    connection.execute("PRAGMA foreign_keys=ON")
 
 
 engine = make_engine(get_settings().database_url)
