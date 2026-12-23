@@ -475,3 +475,76 @@ def test_only_the_real_server_runs_the_worker(client):
     with TestClient(main.app):
         assert worker_is_running()
     assert not worker_is_running()
+
+
+# ---------------- new-event calendar sync jobs (change_id=None) -------------
+
+
+def test_new_event_calendar_sync_job_sends_email_with_ics(sessions, make_worker):
+    with sessions() as db:
+        group = Group(name="Chess Club")
+        user = User(name="Mehmet", email="mehmet@uni.edu", password_hash="x")
+        db.add(Membership(user=user, group=group, calendar_sync=True))
+        event = Event(
+            group=group,
+            title="Practice",
+            location="Room 204",
+            start_at=NOW + timedelta(hours=24),
+            end_at=NOW + timedelta(hours=26),
+        )
+        db.add(event)
+        db.flush()
+        db.add(
+            NotificationJob(
+                event_id=event.id,
+                change_id=None,
+                recipient_id=user.id,
+                channel=Channel.EMAIL,
+                next_attempt_at=NOW,
+            )
+        )
+        db.commit()
+
+    received = []
+    notifier = FakeNotifier(lambda msg: (received.append(msg), OK)[1])
+    worker = make_worker(notifier)
+
+    assert worker.run_round() == 1
+    assert statuses(sessions) == [JobStatus.SENT]
+    assert len(received) == 1
+    assert received[0].to == "mehmet@uni.edu"
+    assert received[0].subject.startswith("New event: Practice")
+    assert len(received[0].ics) == 1
+
+
+def test_new_event_calendar_sync_job_skipped_when_sync_turned_off(sessions, make_worker):
+    with sessions() as db:
+        group = Group(name="Chess Club")
+        user = User(name="Mehmet", email="mehmet@uni.edu", password_hash="x")
+        db.add(Membership(user=user, group=group, calendar_sync=False))
+        event = Event(
+            group=group,
+            title="Practice",
+            location="Room 204",
+            start_at=NOW + timedelta(hours=24),
+            end_at=NOW + timedelta(hours=26),
+        )
+        db.add(event)
+        db.flush()
+        db.add(
+            NotificationJob(
+                event_id=event.id,
+                change_id=None,
+                recipient_id=user.id,
+                channel=Channel.EMAIL,
+                next_attempt_at=NOW,
+            )
+        )
+        db.commit()
+
+    notifier = FakeNotifier()
+    worker = make_worker(notifier)
+
+    assert worker.run_round() == 1
+    assert statuses(sessions) == [JobStatus.SKIPPED]
+    assert notifier.sent_to == []

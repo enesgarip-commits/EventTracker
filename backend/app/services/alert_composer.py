@@ -53,10 +53,13 @@ class AlertComposer:
         self._clock = clock
 
     def compose(
-        self, event: Event, change: EventChange, recipient: User, channel: Channel
+        self, event: Event, change: EventChange | None, recipient: User, channel: Channel
     ) -> AlertMessage:
-        """The alert about `change` for one member on one channel."""
+        """The alert about `change` (or a new event when `change` is None)
+        for one member on one channel."""
         link = f"{self._app_url}/events/{event.id}"
+        if change is None:
+            return self._compose_new_event(event, recipient, link)
         word = _change_word(event, change)
         headline = f"{word}: {_shorten(event.title, MAX_TITLE)}"
         details = _short_details(event, change)
@@ -77,6 +80,42 @@ class AlertComposer:
             text=_as_text(title, intro, rows, notes, link),
             html=_as_html(title, intro, rows, notes, link),
             ics=files,
+        )
+
+    def _compose_new_event(self, event: Event, recipient: User, link: str) -> AlertMessage:
+        """Calendar-sync email with .ics attachment(s) for a newly created event."""
+        headline = f"New event: {_shorten(event.title, MAX_TITLE)}"
+        prefix = "weekly from " if event.series is not None else ""
+        details = f"{prefix}{_local_time(event.start_at)}, {_one_line(event.location)}"
+        full = f"{headline} ({details})"
+        subject = full if len(full) <= MAX_SUBJECT else headline
+
+        files = self._new_event_calendar_files(event, recipient)
+        title = f"New event: {event.title}"
+        rows = _new_event_rows(event)
+        intro = (
+            "This weekly series was added. The details below are for the first event."
+            if event.series is not None
+            else None
+        )
+        notes = _notes(len(files), is_new=True)
+        return AlertMessage(
+            to=recipient.email,
+            subject=subject,
+            text=_as_text(title, intro, rows, notes, link),
+            html=_as_html(title, intro, rows, notes, link),
+            ics=files,
+        )
+
+    def _new_event_calendar_files(self, event: Event, recipient: User) -> tuple[bytes, ...]:
+        events = [event]
+        if event.series is not None:
+            now = self._clock()
+            events = [
+                other for other in event.series.occurrences if other.is_visible(now)
+            ] or [event]
+        return tuple(
+            self._ics.build(item, CalendarMethod.REQUEST, recipient) for item in events
         )
 
     def _calendar_files(
@@ -153,6 +192,18 @@ def _rows(event: Event, change: EventChange) -> list[Row]:
     return rows
 
 
+def _new_event_rows(event: Event) -> list[Row]:
+    rows = [
+        Row("Group", event.group.name),
+        Row(FIELD_LABELS["start_at"], _local_time(event.start_at)),
+        Row(FIELD_LABELS["end_at"], _local_time(event.end_at)),
+        Row(FIELD_LABELS["location"], event.location),
+    ]
+    if event.description:
+        rows.append(Row(FIELD_LABELS["description"], event.description))
+    return rows
+
+
 def _series_note(change: EventChange) -> str | None:
     if change.scope != ChangeScope.THIS_AND_FUTURE:
         return None
@@ -163,14 +214,16 @@ def _series_note(change: EventChange) -> str | None:
     )
 
 
-def _notes(file_count: int) -> list[str]:
+def _notes(file_count: int, *, is_new: bool = False) -> list[str]:
     notes = []
+    action = "add this event to" if is_new else "update"
+    plural_action = "add them to" if is_new else "update"
     if file_count == 1:
-        notes.append("Open the attached calendar file to update your calendar.")
+        notes.append(f"Open the attached calendar file to {action} your calendar.")
     elif file_count > 1:
         notes.append(
             f"Open the {file_count} attached calendar files, one for each event, "
-            "to update your calendar."
+            f"to {plural_action} your calendar."
         )
     notes.append("Times are in Turkey time (UTC+3).")
     return notes

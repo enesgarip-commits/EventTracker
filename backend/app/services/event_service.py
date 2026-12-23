@@ -117,16 +117,15 @@ class EventService:
         if group is not None:
             now = self._clock()
             for recipient in group.calendar_sync_recipients():
-                for occurrence in occurrences:
-                    self._db.add(
-                        NotificationJob(
-                            event_id=occurrence.id,
-                            change_id=None,
-                            recipient_id=recipient.id,
-                            channel=Channel.EMAIL,
-                            next_attempt_at=now,
-                        )
+                self._db.add(
+                    NotificationJob(
+                        event_id=occurrences[0].id,
+                        change_id=None,
+                        recipient_id=recipient.id,
+                        channel=Channel.EMAIL,
+                        next_attempt_at=now,
                     )
+                )
         self._db.commit()
         return occurrences[0]
 
