@@ -22,6 +22,25 @@ test('a new user signs up, logs out and logs in again', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'My Events' })).toBeVisible();
 });
 
+test('logging out in one tab also ends the other tab', async ({
+  context,
+  page,
+  request,
+}) => {
+  const account = await signUp(request, 'Ayşe');
+  await logIn(page, account);
+  const otherTab = await context.newPage();
+  await otherTab.goto('/events');
+  await expect(
+    otherTab.getByRole('heading', { name: 'My Events' })
+  ).toBeVisible();
+
+  await page.getByRole('link', { name: account.name }).click();
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await otherTab.getByRole('link', { name: 'Groups', exact: true }).click();
+  await expect(otherTab.getByRole('heading', { name: 'Log in' })).toBeVisible();
+});
+
 test('a wrong password does not log in', async ({ page, request }) => {
   const account = await signUp(request, 'Ayşe');
   await page.goto('/login');

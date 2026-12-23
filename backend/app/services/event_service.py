@@ -8,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.models import (
@@ -48,13 +48,15 @@ class InvalidEvent(Exception):
 
 
 class Period(str, enum.Enum):
-    """FR-19: how far ahead My Events looks."""
+    """FR-19: how far ahead My Events looks. ALL also reaches the later weeks
+    of a long series, which would otherwise be impossible to find."""
 
     TODAY = "today"
     TOMORROW = "tomorrow"
     WEEK = "week"
     TWO_WEEKS = "2weeks"
     MONTH = "month"
+    ALL = "all"
 
 
 PERIOD_DAYS = {Period.WEEK: 7, Period.TWO_WEEKS: 14, Period.MONTH: 30}
@@ -366,6 +368,10 @@ class EventService:
         return event.status
 
     def _require_open_event(self, user: User, event_id: int) -> Event:
+        # Take the database's write lock before reading the event. Without it, an
+        # edit that arrives together with a cancel could bring the event back.
+        # SQLite takes the lock at the first write, even one that changes nothing.
+        self._db.execute(update(Event).where(Event.id == event_id).values(id=event_id))
         event, membership = self.get_for(user, event_id)
         if membership.role != Role.ORGANIZER:
             raise NotOrganizer("Only organizers can do this")
@@ -406,6 +412,8 @@ class EventService:
             return now, tomorrow_start
         if period == Period.TOMORROW:
             return tomorrow_start, tomorrow_start + timedelta(days=1)
+        if period == Period.ALL:
+            return now, datetime.max
         return now, now + timedelta(days=PERIOD_DAYS[period])
 
 

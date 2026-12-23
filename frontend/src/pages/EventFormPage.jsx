@@ -121,11 +121,12 @@ function NewEvent() {
     setError('');
     setSubmitting(true);
     try {
-      await createEventRequest(chosenGroup.id, {
+      const created = await createEventRequest(chosenGroup.id, {
         ...eventFromFields(fields),
         repeat_weekly_until: repeat.weekly ? repeat.until : null,
       });
-      navigate('/events');
+      // My Events may not show it: the chosen period can end before it.
+      navigate(`/events/${created.id}`);
     } catch (err) {
       setError(err.message);
       setSubmitting(false);

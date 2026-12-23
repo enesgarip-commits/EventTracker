@@ -462,6 +462,31 @@ def test_300_member_group_is_handed_over_in_time(sessions, make_worker):
     assert elapsed < 12
 
 
+def test_emails_go_out_before_sms(sessions, make_worker):
+    queue_alerts(sessions, members=60, channel=Channel.SMS)
+    email = FakeNotifier()
+    sms = FakeNotifier()
+    with sessions() as db:
+        first = db.query(NotificationJob).first()
+        db.add(
+            NotificationJob(
+                event_id=first.event_id,
+                change_id=first.change_id,
+                recipient_id=first.recipient_id,
+                channel=Channel.EMAIL,
+                next_attempt_at=NOW,
+            )
+        )
+        db.commit()
+    worker = make_worker(
+        None, notifiers={Channel.EMAIL: email, Channel.SMS: sms}
+    )
+
+    worker.run_round()
+
+    assert email.sent_to == ["user0@uni.edu"]
+
+
 # ---------------- start-up ----------------
 
 

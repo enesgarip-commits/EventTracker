@@ -179,6 +179,14 @@ def test_default_period_is_one_week(client, ayse, chess):
     assert [e["title"] for e in two_weeks] == ["In 10 days"]
 
 
+def test_period_all_has_no_end(client, ayse, chess):
+    create(client, ayse, chess["id"], start_in_hours=24 * 100, title="In 100 days")
+
+    assert client.get("/events?period=month", headers=ayse).json() == []
+    everything = client.get("/events?period=all", headers=ayse).json()
+    assert [e["title"] for e in everything] == ["In 100 days"]
+
+
 def test_unknown_period_is_422(client, ayse):
     assert client.get("/events?period=year", headers=ayse).status_code == 422
 

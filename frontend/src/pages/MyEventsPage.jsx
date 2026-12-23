@@ -15,6 +15,7 @@ import {
   UsersIcon,
 } from '../components/Icons';
 import { formatTimeRange, groupByDay } from '../utils/eventDays';
+import { useReturnCount } from '../utils/useReturnCount';
 
 function startOfWeek(date) {
   const day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -46,6 +47,7 @@ const PERIODS = [
   { value: 'week', label: '1 week' },
   { value: '2weeks', label: '2 weeks' },
   { value: 'month', label: '1 month' },
+  { value: 'all', label: 'All upcoming' },
 ];
 
 // FR-19: the last period and group choice is remembered on this device.
@@ -79,6 +81,7 @@ export default function MyEventsPage() {
   const [groups, setGroups] = useState(null);
   const [events, setEvents] = useState(null);
   const [error, setError] = useState('');
+  const returnCount = useReturnCount();
 
   // Keep only IDs of groups the user is still in; null means all groups. A
   // group joined after the choice was made is shown until the user hides it.
@@ -95,19 +98,24 @@ export default function MyEventsPage() {
   useEffect(() => {
     let cancelled = false;
     listGroupsRequest()
-      .then((data) => !cancelled && setGroups(data))
+      .then((data) => {
+        if (!cancelled) {
+          setGroups(data);
+          setError('');
+        }
+      })
       .catch((err) => !cancelled && setError(err.message));
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [returnCount]);
 
+  // Runs again after every load of the groups, so also when the user returns.
   useEffect(() => {
     if (!groups?.length) {
       return undefined;
     }
     let cancelled = false;
-    setEvents(null);
     listEventsRequest({ period: filters.period })
       .then((data) => {
         if (!cancelled) {
@@ -125,6 +133,9 @@ export default function MyEventsPage() {
     const next = { ...filters, ...change };
     if ('groupIds' in change) {
       next.knownGroupIds = allGroupIds;
+    }
+    if ('period' in change) {
+      setEvents(null);
     }
     setFilters(next);
     localStorage.setItem(FILTERS_KEY, JSON.stringify(next));
@@ -161,7 +172,8 @@ export default function MyEventsPage() {
         }
       />
 
-      {error && (
+      {/* A failed refresh does not matter while there are events to show. */}
+      {error && events === null && (
         <p className="form-error" role="alert">
           {error}
         </p>
