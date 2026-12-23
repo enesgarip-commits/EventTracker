@@ -53,6 +53,25 @@ def create_event(
     return detail(events, user, event)
 
 
+@router.get("/groups/{group_id}/events.ics", response_class=Response)
+def download_group_ics(
+    group_id: int,
+    user: User = Depends(current_user),
+    events: EventService = Depends(get_event_service),
+    ics: IcsBuilder = Depends(get_ics_builder),
+) -> Response:
+    """Download all upcoming events of a group as one .ics file."""
+    try:
+        group, upcoming = events.list_upcoming_for_group(user, group_id)
+    except GroupNotFound as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    return Response(
+        ics.build_group(group.name, upcoming),
+        media_type="text/calendar; charset=utf-8; method=PUBLISH",
+        headers={"Content-Disposition": f'attachment; filename="group-{group.id}.ics"'},
+    )
+
+
 @router.get("/events", response_model=list[EventOut])
 def list_my_events(
     period: Period = Period.WEEK,

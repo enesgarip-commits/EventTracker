@@ -842,10 +842,20 @@ a {
 
 .group-footer {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-top: 14px;
   padding-top: 12px;
   border-top: 1px solid var(--gray-100);
+}
+
+.group-footer-calendar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .group-leave-confirm {
@@ -887,6 +897,12 @@ a {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 14px;
+}
+
+.calendar-sync-active {
+  border-color: var(--primary);
+  background-color: var(--primary-soft, #eff6ff);
+  color: var(--primary);
 }
 
 .inline-confirm {

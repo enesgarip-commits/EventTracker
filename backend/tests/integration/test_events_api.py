@@ -7,7 +7,15 @@ import pytest
 from icalendar import Calendar
 from sqlalchemy import select
 
-from app.models import DeliveryLog, EventChange, Membership, NotificationJob, User
+from app.models import (
+    Channel,
+    DeliveryLog,
+    EventChange,
+    JobStatus,
+    Membership,
+    NotificationJob,
+    User,
+)
 
 
 def signup(client, email: str, name: str = "User") -> dict:
@@ -457,6 +465,74 @@ def test_unknown_scope_is_422(client, ayse, practice):
         f"/events/{practice['id']}", json={"title": "x", "scope": "ALL"}, headers=ayse
     )
     assert response.status_code == 422
+
+
+# ---------------- Group .ics & calendar sync ----------------
+
+
+def test_download_group_ics_includes_all_upcoming_events(client, ayse, mehmet, chess):
+    create(client, ayse, chess["id"], title="Meeting 1", start_in_hours=10)
+    create(client, ayse, chess["id"], title="Meeting 2", start_in_hours=24 * 45)
+
+    res = client.get(f"/groups/{chess['id']}/events.ics", headers=mehmet)
+
+    assert res.status_code == 200
+    assert res.headers["content-type"].startswith("text/calendar")
+    assert f'filename="group-{chess["id"]}.ics"' in res.headers["content-disposition"]
+    calendar = Calendar.from_ical(res.content)
+    assert calendar["METHOD"] == "PUBLISH"
+    assert calendar["X-WR-CALNAME"] == "Chess Club"
+    assert [str(e["SUMMARY"]) for e in calendar.events] == ["Meeting 1", "Meeting 2"]
+
+
+def test_download_group_ics_returns_404_for_non_member(client, chess):
+    outsider = signup(client, "outsider@uni.edu", "Outsider")
+    assert client.get(f"/groups/{chess['id']}/events.ics", headers=outsider).status_code == 404
+    assert client.get(f"/groups/{chess['id']}/events.ics").status_code == 401
+
+
+def test_calendar_sync_toggle_enqueues_email_ics_for_new_events(client, db, ayse, mehmet, chess):
+    # Off by default -> creating an event queues no email jobs.
+    groups_before = client.get("/groups", headers=mehmet).json()
+    assert groups_before[0]["calendar_sync"] is False
+    create(client, ayse, chess["id"], title="Before Sync", start_in_hours=12)
+    assert list(db.scalars(select(NotificationJob))) == []
+
+    # Turn calendar sync ON for Mehmet.
+    toggle_on = client.patch(
+        f"/groups/{chess['id']}/membership", json={"calendar_sync": True}, headers=mehmet
+    )
+    assert toggle_on.status_code == 200
+    assert toggle_on.json()["calendar_sync"] is True
+    assert toggle_on.json()["muted"] is False
+
+    # Creating a new event queues an EMAIL NotificationJob (change_id=None) for Mehmet only.
+    created = create(client, ayse, chess["id"], title="After Sync", start_in_hours=24).json()
+    jobs = list(db.scalars(select(NotificationJob)))
+    assert len(jobs) == 1
+    assert jobs[0].event_id == created["id"]
+    assert jobs[0].change_id is None
+    assert jobs[0].channel == Channel.EMAIL
+    assert jobs[0].status == JobStatus.PENDING
+
+    # Muting the group stops new-event calendar sync emails too.
+    client.patch(f"/groups/{chess['id']}/membership", json={"muted": True}, headers=mehmet)
+    create(client, ayse, chess["id"], title="While Muted", start_in_hours=36)
+    assert len(list(db.scalars(select(NotificationJob)))) == 1
+
+    # Unmuting and turning calendar sync OFF stops new-event emails.
+    client.patch(
+        f"/groups/{chess['id']}/membership",
+        json={"muted": False, "calendar_sync": False},
+        headers=mehmet,
+    )
+    create(client, ayse, chess["id"], title="After Sync Off", start_in_hours=48)
+    assert len(list(db.scalars(select(NotificationJob)))) == 1
+
+
+def test_empty_membership_patch_is_422(client, mehmet, chess):
+    res = client.patch(f"/groups/{chess['id']}/membership", json={}, headers=mehmet)
+    assert res.status_code == 422
 
 
 # ---------------- notification jobs (issue #21) ----------------
