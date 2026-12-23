@@ -108,6 +108,8 @@ Run the load test from a second terminal while the server is running:
 ```bash
 cd backend
 locust -f tests/performance/locustfile.py --host http://127.0.0.1:8000 \
-       --headless -u 50 -r 5 -t 60s --html perf_report.html --csv perf
+       --headless -u 100 -r 5 -t 80s --html perf_report.html --csv perf
 ```
+The last line says PASSED or FAILED against NFR-1: 95% of requests under 500 ms and fewer than 1% errors, with 100 users.
+
 For numbers you can compare, start each run from an empty database. Stop the server, delete `backend/eventtracker.db`, then start it again.
