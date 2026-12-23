@@ -5,6 +5,7 @@ to .env and fill in real values.
 """
 
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -26,6 +27,12 @@ class Settings(BaseSettings):
 
     # Sender of alert emails and organizer of calendar invites (FR-23)
     mail_from: str = "no-reply@eventtracker.example"
+
+    # How alerts are sent (NFR-10). "console" only logs them.
+    email_notifier: Literal["console", "off"] = "console"
+    sms_notifier: Literal["console", "off"] = "console"
+    # Address of the web app, used for links in alerts
+    app_url: str = "http://localhost:5173"
 
     # FR-2 / FR-7: block after 5 failures within 15 minutes
     rate_limit_max_attempts: int = 5
