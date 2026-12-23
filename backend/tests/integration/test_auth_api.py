@@ -82,7 +82,7 @@ def test_me_with_token_returns_profile_without_phone(client):
     assert response.status_code == 200
     body = response.json()
     assert body["email"] == "ayse@uni.edu"
-    assert "phone" not in body
+    assert body["phone"] is None
     assert "password_hash" not in body
 
 
@@ -103,6 +103,7 @@ def test_update_profile_enables_sms(client):
     )
     assert response.status_code == 200
     assert response.json()["sms_opt_in"] is True
+    assert response.json()["phone"] == "+905551112233"
 
 
 def test_update_profile_without_token_returns_401(client):
