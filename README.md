@@ -112,6 +112,15 @@ pytest --cov=app --cov-report=term-missing
 ruff check .                     # lint; CI runs both on every PR
 ```
 
+### End-to-end tests
+These open a real browser and use the app like a user would: sign up, join a group, create, change and cancel events. Install the backend first, as in the setup above. Then, from `frontend/`:
+```bash
+npm install
+npx playwright install chromium       # only the first time
+npm run test:e2e
+```
+Every test runs in a phone-sized and a desktop window. The tests start their own servers with a new, empty database, so your own data is safe and no real emails are sent. GitHub runs them on every pull request.
+
 ## Running for a demo or load test
 Start the server as one process without `--reload`:
 ```bash

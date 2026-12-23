@@ -187,12 +187,19 @@ function EditEvent({ eventId }) {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
     getEventRequest(eventId)
       .then((found) => {
-        setEvent(found);
-        setFields(fieldsFromEvent(found));
+        // A late answer must not erase what the organizer has typed.
+        if (!cancelled) {
+          setEvent(found);
+          setFields(fieldsFromEvent(found));
+        }
       })
-      .catch((err) => setError(err.message));
+      .catch((err) => !cancelled && setError(err.message));
+    return () => {
+      cancelled = true;
+    };
   }, [eventId]);
 
   if (!event) {
