@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { EyeIcon, EyeOffIcon, LogoMark } from '../components/Icons';
 import ActionButton from '../components/ActionButton';
-import { LogoMark } from '../components/Icons';
+import { EyeIcon, EyeOffIcon, LogoMark } from '../components/Icons';
 import { useAuth } from '../context/AuthContext';
 import { afterLoginPath } from '../utils/afterLogin';
 import { usePageTitle } from '../utils/usePageTitle';
