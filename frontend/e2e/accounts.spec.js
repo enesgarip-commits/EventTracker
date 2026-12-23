@@ -44,3 +44,23 @@ test('a deleted account can no longer log in', async ({ page, request }) => {
   await fillLogin(page, account);
   await expect(page.getByRole('alert')).toHaveText('Wrong email or password');
 });
+
+for (const [problem, answer] of [
+  ['the server has an error', (route) => route.fulfill({ status: 500 })],
+  ['there is no connection', (route) => route.abort()],
+]) {
+  test(`you stay logged in when ${problem}`, async ({ page, request }) => {
+    await logIn(page, await signUp(request, 'Ayşe'));
+    await page.route('**/api/auth/me', answer);
+    await page.reload();
+    await expect(
+      page.getByRole('heading', { name: "Can't connect" })
+    ).toBeVisible();
+
+    await page.unroute('**/api/auth/me');
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'My Events' })
+    ).toBeVisible();
+  });
+}

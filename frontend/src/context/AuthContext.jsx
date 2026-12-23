@@ -7,12 +7,15 @@ import {
   setStoredToken,
   signupRequest,
 } from '../api/client';
+import ConnectionProblem from '../components/ConnectionProblem';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(() => Boolean(getStoredToken()));
+  const [unreachable, setUnreachable] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   // Any request that gets a 401 for our token logs the user out (#8).
   useEffect(() => {
@@ -32,10 +35,11 @@ export function AuthProvider({ children }) {
           setUser(me);
         }
       })
-      .catch(() => {
+      .catch((err) => {
+        // After a 401 the API client has already logged the user out. Any
+        // other error says nothing about the token, so keep it.
         if (!cancelled) {
-          setStoredToken(null);
-          setUser(null);
+          setUnreachable(err.status !== 401);
         }
       })
       .finally(() => {
@@ -47,7 +51,13 @@ export function AuthProvider({ children }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
+
+  function retry() {
+    setUnreachable(false);
+    setLoading(true);
+    setAttempt((n) => n + 1);
+  }
 
   async function login(email, password) {
     const { access_token: token } = await loginRequest(email, password);
@@ -74,7 +84,7 @@ export function AuthProvider({ children }) {
     <AuthContext.Provider
       value={{ user, setUser, loading, login, signup, logout }}
     >
-      {children}
+      {unreachable ? <ConnectionProblem onRetry={retry} /> : children}
     </AuthContext.Provider>
   );
 }
