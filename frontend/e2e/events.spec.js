@@ -58,6 +58,29 @@ test('a new event appears in the student list', async ({
   await expect(card).toContainText('On Time');
 });
 
+test('an event can end after midnight', async ({ organizerPage }) => {
+  await organizerPage.getByRole('link', { name: 'New event' }).click();
+  await organizerPage.getByLabel('Title').fill('Movie night');
+  await organizerPage.getByLabel('Date').fill(dateIn(2));
+  await organizerPage.getByLabel('Starts').fill('21:00');
+  await organizerPage.getByLabel('Ends', { exact: true }).fill('00:30');
+  await organizerPage.getByLabel('Location').fill('Hall A');
+  const create = organizerPage.getByRole('button', { name: 'Create event' });
+  await expect(create).toBeDisabled();
+  await organizerPage.getByLabel('Ends the next day').check();
+  await create.click();
+
+  const card = eventCard(organizerPage, 'Movie night');
+  await expect(card).toContainText(/21:00 – .+ 00:30/);
+
+  // Changing only the start keeps the end after midnight.
+  await card.getByRole('link', { name: 'Edit or cancel' }).click();
+  await expect(organizerPage.getByLabel('Ends the next day')).toBeChecked();
+  await organizerPage.getByLabel('Starts').fill('22:00');
+  await organizerPage.getByRole('button', { name: 'Save changes' }).click();
+  await expect(card).toContainText(/22:00 – .+ 00:30/);
+});
+
 test('a student sees what changed and why', async ({
   club,
   organizerPage,
