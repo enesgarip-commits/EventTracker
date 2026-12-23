@@ -57,7 +57,7 @@ export function dateIn(days) {
 
 export async function fillLogin(page, { email, password }) {
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
+  await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Log in' }).click();
 }
 
