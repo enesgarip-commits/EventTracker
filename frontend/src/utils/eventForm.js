@@ -21,13 +21,18 @@ export function emptyFields() {
     date: '',
     startTime: '',
     endTime: '',
+    endsNextDay: false,
   };
+}
+
+function dateText(day) {
+  return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
 }
 
 export function fieldsFromEvent(event) {
   const start = new Date(event.start_at);
   const end = new Date(event.end_at);
-  const date = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`;
+  const date = dateText(start);
   return {
     title: event.title,
     location: event.location,
@@ -35,6 +40,7 @@ export function fieldsFromEvent(event) {
     date,
     startTime: `${pad(start.getHours())}:${pad(start.getMinutes())}`,
     endTime: `${pad(end.getHours())}:${pad(end.getMinutes())}`,
+    endsNextDay: dateText(end) > date,
   };
 }
 
@@ -43,23 +49,34 @@ export function timeError(fields) {
   if (!fields.date || !fields.startTime || !fields.endTime) {
     return '';
   }
+  if (fields.endsNextDay) {
+    return '';
+  }
   return fields.endTime <= fields.startTime
     ? 'The end time must be after the start time.'
     : '';
 }
 
-function toInstant(date, time) {
-  return new Date(`${date}T${time}`).toISOString();
+function toInstant(date, time, days = 0) {
+  const instant = new Date(`${date}T${time}`);
+  instant.setDate(instant.getDate() + days);
+  return instant.toISOString();
+}
+
+export function detailsFrom(fields) {
+  return {
+    title: fields.title.trim(),
+    location: fields.location.trim(),
+    description: fields.description.trim() || null,
+  };
 }
 
 // The full event, for creating one.
 export function eventFromFields(fields) {
   return {
-    title: fields.title.trim(),
-    location: fields.location.trim(),
-    description: fields.description.trim() || null,
+    ...detailsFrom(fields),
     start_at: toInstant(fields.date, fields.startTime),
-    end_at: toInstant(fields.date, fields.endTime),
+    end_at: toInstant(fields.date, fields.endTime, fields.endsNextDay ? 1 : 0),
   };
 }
 

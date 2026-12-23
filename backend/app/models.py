@@ -145,9 +145,13 @@ class Group(Base):
         """FR-22: every member who has not muted the group."""
         return [m.user for m in self.memberships if not m.muted]
 
+    def calendar_sync_recipients(self) -> list[User]:
+        """Members who opted in to receive new events by email .ics (and not muted)."""
+        return [m.user for m in self.memberships if m.calendar_sync and not m.muted]
+
 
 class Membership(Base):
-    """Association class between User and Group (role + mute flag)."""
+    """Association class between User and Group (role + mute + calendar sync flags)."""
 
     __tablename__ = "memberships"
     __table_args__ = (UniqueConstraint("user_id", "group_id"),)
@@ -157,6 +161,7 @@ class Membership(Base):
     group_id: Mapped[int] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"))
     role: Mapped[Role] = mapped_column(Enum(Role), default=Role.MEMBER)
     muted: Mapped[bool] = mapped_column(Boolean, default=False)
+    calendar_sync: Mapped[bool] = mapped_column(Boolean, default=False)
     joined_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     user: Mapped[User] = relationship(back_populates="memberships")
@@ -167,6 +172,12 @@ class Membership(Base):
 
     def unmute(self) -> None:
         self.muted = False
+
+    def enable_calendar_sync(self) -> None:
+        self.calendar_sync = True
+
+    def disable_calendar_sync(self) -> None:
+        self.calendar_sync = False
 
     def promote(self) -> None:
         self.role = Role.ORGANIZER
@@ -233,6 +244,11 @@ class Event(Base):
         now = now or utcnow()
         return now <= self.start_at <= now + timedelta(hours=hours)
 
+    def open_occurrences(self) -> list["Event"]:
+        """The events of its series, or only itself, that are not canceled."""
+        events = self.series.occurrences if self.series is not None else [self]
+        return [event for event in events if event.status != EventStatus.CANCELED]
+
     def is_visible(self, now: datetime | None = None) -> bool:
         """FR-15: events (cancelled ones too) stay visible until their end."""
         now = now or utcnow()
@@ -286,8 +302,8 @@ class NotificationJob(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     event_id: Mapped[int] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"))
-    change_id: Mapped[int] = mapped_column(
-        ForeignKey("event_changes.id", ondelete="CASCADE")
+    change_id: Mapped[int | None] = mapped_column(
+        ForeignKey("event_changes.id", ondelete="CASCADE"), default=None
     )
     recipient_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     channel: Mapped[Channel] = mapped_column(Enum(Channel))

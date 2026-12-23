@@ -1,16 +1,20 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { LogoMark } from '../components/Icons';
+import ActionButton from '../components/ActionButton';
+import { EyeIcon, EyeOffIcon, LogoMark } from '../components/Icons';
 import { useAuth } from '../context/AuthContext';
 import { afterLoginPath } from '../utils/afterLogin';
+import { usePageTitle } from '../utils/usePageTitle';
 
 export default function LoginPage() {
+  usePageTitle('Log in');
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -35,7 +39,7 @@ export default function LoginPage() {
         <span>EventTracker</span>
       </Link>
       <section className="auth-card" aria-labelledby="login-heading">
-        <h1 id="login-heading" className="auth-title">
+        <h1 id="login-heading" tabIndex={-1} className="auth-title">
           Log in
         </h1>
 
@@ -58,29 +62,48 @@ export default function LoginPage() {
             />
           </label>
 
-          <label className="field">
-            <span>Password</span>
-            <input
-              type="password"
-              required
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </label>
+          <div className="field">
+            <label htmlFor="login-password">Password</label>
+            <div className="password-field">
+              <input
+                id="login-password"
+                type={showPassword ? 'text' : 'password'}
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              <button
+                type="button"
+                className="password-toggle"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showPassword}
+                onClick={() => setShowPassword((visible) => !visible)}
+              >
+                {showPassword ? (
+                  <EyeOffIcon size={18} />
+                ) : (
+                  <EyeIcon size={18} />
+                )}
+              </button>
+            </div>
+          </div>
 
-          <button
+          <ActionButton
             type="submit"
             className="btn-primary btn-block"
-            disabled={submitting}
+            inactive={submitting}
           >
             {submitting ? 'Logging in…' : 'Log in'}
-          </button>
+          </ActionButton>
         </form>
 
         <div className="auth-footer">
           <Link to="/signup" state={location.state} className="text-link">
             Sign up
+          </Link>
+          <Link to="/help" state={location.state} className="muted-link">
+            Help
           </Link>
           <Link to="/" className="muted-link">
             Back

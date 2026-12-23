@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { LogoMark } from '../components/Icons';
+import { usePageTitle } from '../utils/usePageTitle';
 
 const FEATURES = [
   ['Always up to date', 'See when an event is delayed, moved or canceled.'],
@@ -8,13 +9,17 @@ const FEATURES = [
 ];
 
 export default function AuthLandingPage() {
+  usePageTitle('');
+
   return (
     <main className="landing-page">
       <section className="landing-hero">
         <div className="landing-logo">
           <LogoMark />
         </div>
-        <h1 className="landing-title">EventTracker</h1>
+        <h1 tabIndex={-1} className="landing-title">
+          EventTracker
+        </h1>
         <p className="landing-tagline">
           Your group&apos;s events, with every change in one place.
         </p>
@@ -24,6 +29,9 @@ export default function AuthLandingPage() {
           </Link>
           <Link to="/signup" className="btn-secondary btn-block">
             Sign up
+          </Link>
+          <Link to="/help" className="muted-link">
+            Help
           </Link>
         </div>
       </section>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { listEventsRequest, listGroupsRequest } from '../api/client';
+import ActionButton from '../components/ActionButton';
 import AddToCalendarButton from '../components/AddToCalendarButton';
 import AppHeader from '../components/AppHeader';
 import StatusBadge from '../components/StatusBadge';
@@ -188,21 +189,23 @@ export default function MyEventsPage() {
             />
           </div>
 
-          {events === null && !error && (
-            <p className="events-empty">Loading…</p>
-          )}
-          {events !== null && selectedGroupIds.length === 0 && (
-            <div className="card empty-state empty-centered">
-              <p className="empty-title">No groups selected</p>
-              <p>Choose at least one group above to see its events.</p>
-            </div>
-          )}
-          {visibleEvents?.length === 0 && selectedGroupIds.length > 0 && (
-            <div className="card empty-state empty-centered">
-              <p className="empty-title">No upcoming events</p>
-              <p>Nothing is planned in this period. Try a longer period.</p>
-            </div>
-          )}
+          <div role="status">
+            {events === null && !error && (
+              <p className="events-empty">Loading…</p>
+            )}
+            {events !== null && selectedGroupIds.length === 0 && (
+              <div className="card empty-state empty-centered">
+                <p className="empty-title">No groups selected</p>
+                <p>Choose at least one group above to see its events.</p>
+              </div>
+            )}
+            {visibleEvents?.length === 0 && selectedGroupIds.length > 0 && (
+              <div className="card empty-state empty-centered">
+                <p className="empty-title">No upcoming events</p>
+                <p>Nothing is planned in this period. Try a longer period.</p>
+              </div>
+            )}
+          </div>
           {visibleEvents &&
             visibleEvents.length > 0 &&
             groupByDay(visibleEvents).map((section, index, sections) => {
@@ -216,7 +219,7 @@ export default function MyEventsPage() {
               return (
                 <div key={section.day.getTime()}>
                   {isNewWeek && (
-                    <div className="week-divider" role="separator">
+                    <div className="week-divider">
                       <span>{weekTitle}</span>
                     </div>
                   )}
@@ -255,6 +258,7 @@ function GroupFilterMenu({
 }) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef(null);
+  const triggerRef = useRef(null);
 
   useEffect(() => {
     if (!open) {
@@ -268,6 +272,7 @@ function GroupFilterMenu({
     function handleKeyDown(event) {
       if (event.key === 'Escape') {
         setOpen(false);
+        triggerRef.current.focus();
       }
     }
     document.addEventListener('mousedown', handlePointerDown);
@@ -277,6 +282,13 @@ function GroupFilterMenu({
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [open]);
+
+  function handleBlur(event) {
+    const next = event.relatedTarget;
+    if (next && !containerRef.current.contains(next)) {
+      setOpen(false);
+    }
+  }
 
   let summary = 'All groups';
   if (selectedIds.length === 0) {
@@ -289,17 +301,19 @@ function GroupFilterMenu({
   }
 
   return (
-    <div className="field group-filter" ref={containerRef}>
+    <div className="field group-filter" ref={containerRef} onBlur={handleBlur}>
       <span id="group-filter-label">Groups</span>
       <button
+        ref={triggerRef}
         type="button"
         className="group-filter-trigger"
-        aria-labelledby="group-filter-label"
+        aria-labelledby="group-filter-label group-filter-summary"
         aria-expanded={open}
-        aria-haspopup="true"
         onClick={() => setOpen((v) => !v)}
       >
-        <span className="group-filter-summary">{summary}</span>
+        <span id="group-filter-summary" className="group-filter-summary">
+          {summary}
+        </span>
         <ChevronDownIcon size={18} />
       </button>
 
@@ -310,22 +324,22 @@ function GroupFilterMenu({
           aria-label="Filter by group"
         >
           <div className="group-filter-actions">
-            <button
+            <ActionButton
               type="button"
               className="group-filter-link"
               onClick={onSelectAll}
-              disabled={selectedIds.length === groups.length}
+              inactive={selectedIds.length === groups.length}
             >
               Select all
-            </button>
-            <button
+            </ActionButton>
+            <ActionButton
               type="button"
               className="group-filter-link"
               onClick={onClearAll}
-              disabled={selectedIds.length === 0}
+              inactive={selectedIds.length === 0}
             >
               Clear
-            </button>
+            </ActionButton>
           </div>
           <ul className="group-filter-list">
             {groups.map((group) => {
@@ -384,7 +398,9 @@ function EventCard({ event, day }) {
           {oldTimeRange ? (
             <span className="changed-value">
               <del className="old-value">{oldTimeRange}</del>
-              <span aria-hidden="true">→</span>
+              <span role="img" aria-label="changed to">
+                →
+              </span>
               <strong>{currentTimeRange}</strong>
             </span>
           ) : (
@@ -402,7 +418,9 @@ function EventCard({ event, day }) {
           {oldLocation ? (
             <span className="changed-value">
               <del className="old-value">{oldLocation}</del>
-              <span aria-hidden="true">→</span>
+              <span role="img" aria-label="changed to">
+                →
+              </span>
               <strong>{event.location}</strong>
             </span>
           ) : (

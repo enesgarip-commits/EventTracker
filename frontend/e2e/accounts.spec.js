@@ -1,0 +1,66 @@
+import { expect, test } from '@playwright/test';
+import { fillLogin, logIn, newAccount, signUp } from './helpers';
+
+test('a new user signs up, logs out and logs in again', async ({ page }) => {
+  const account = newAccount('Ayşe Yılmaz');
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Sign up' }).click();
+  await page.getByLabel('Name').fill(account.name);
+  await page.getByLabel('Email').fill(account.email);
+  await page.getByLabel('Password').fill(account.password);
+  await page.getByRole('button', { name: 'Sign up' }).click();
+
+  await expect(page.getByRole('heading', { name: 'My Events' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Join a group' })).toBeVisible();
+
+  await page.getByRole('link', { name: account.name }).click();
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await page.goto('/events');
+  await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible();
+
+  await fillLogin(page, account);
+  await expect(page.getByRole('heading', { name: 'My Events' })).toBeVisible();
+});
+
+test('a wrong password does not log in', async ({ page, request }) => {
+  const account = await signUp(request, 'Ayşe');
+  await page.goto('/login');
+  await fillLogin(page, { ...account, password: 'wrong-password1' });
+
+  await expect(page.getByRole('alert')).toHaveText('Wrong email or password');
+  await page.goto('/events');
+  await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible();
+});
+
+test('a deleted account can no longer log in', async ({ page, request }) => {
+  const account = await signUp(request, 'Ayşe');
+  await logIn(page, account);
+  await page.getByRole('link', { name: account.name }).click();
+  await page.getByRole('button', { name: 'Delete my account' }).click();
+  await page.getByRole('button', { name: 'Yes, delete my account' }).click();
+  await expect(page.getByRole('link', { name: 'Sign up' })).toBeVisible();
+
+  await page.goto('/login');
+  await fillLogin(page, account);
+  await expect(page.getByRole('alert')).toHaveText('Wrong email or password');
+});
+
+for (const [problem, answer] of [
+  ['the server has an error', (route) => route.fulfill({ status: 500 })],
+  ['there is no connection', (route) => route.abort()],
+]) {
+  test(`you stay logged in when ${problem}`, async ({ page, request }) => {
+    await logIn(page, await signUp(request, 'Ayşe'));
+    await page.route('**/api/auth/me', answer);
+    await page.reload();
+    await expect(
+      page.getByRole('heading', { name: "Can't connect" })
+    ).toBeVisible();
+
+    await page.unroute('**/api/auth/me');
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'My Events' })
+    ).toBeVisible();
+  });
+}

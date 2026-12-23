@@ -13,11 +13,14 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.models import (
     ChangeScope,
+    Channel,
     Event,
     EventChange,
     EventSeries,
     EventStatus,
+    Group,
     Membership,
+    NotificationJob,
     Role,
     User,
     utcnow,
@@ -109,6 +112,20 @@ class EventService:
             for start in starts
         ]
         self._db.add_all(occurrences)
+        self._db.flush()
+        group = self._db.get(Group, group_id)
+        if group is not None:
+            now = self._clock()
+            for recipient in group.calendar_sync_recipients():
+                self._db.add(
+                    NotificationJob(
+                        event_id=occurrences[0].id,
+                        change_id=None,
+                        recipient_id=recipient.id,
+                        channel=Channel.EMAIL,
+                        next_attempt_at=now,
+                    )
+                )
         self._db.commit()
         return occurrences[0]
 
@@ -149,6 +166,18 @@ class EventService:
         )
         return list(self._db.scalars(query))
 
+    def list_upcoming_for_group(self, user: User, group_id: int) -> tuple[Group, list[Event]]:
+        membership = self._membership(user.id, group_id)
+        if membership is None:
+            raise GroupNotFound("Group not found")
+        now = self._clock()
+        query = (
+            select(Event)
+            .where(Event.group_id == group_id, Event.end_at > now)
+            .order_by(Event.start_at, Event.id)
+        )
+        return membership.group, list(self._db.scalars(query))
+
     def roles_for(self, user: User) -> dict[int, Role]:
         """The user's role in each of their groups, by group id."""
         rows = self._db.execute(
@@ -182,8 +211,9 @@ class EventService:
         records nothing.
 
         With THIS_AND_FUTURE the later open occurrences of the series change
-        too: they get the same title, place and description, and their times
-        move by the same amount, so they stay a week apart.
+        too: they get the title, place and description in `changes`, even where
+        this event already has them, and their times move by the same amount,
+        so they stay a week apart.
         """
         event = self._require_open_event(user, event_id)
         if status == EventStatus.CANCELED:
@@ -195,10 +225,14 @@ class EventService:
                 changed.get("start_at", event.start_at), changed.get("end_at", event.end_at)
             )
         shifts = {name: changed[name] - getattr(event, name) for name in TIME_FIELDS if name in changed}
-        same_values = {name: value for name, value in changed.items() if name not in TIME_FIELDS}
+        same_values = {name: value for name, value in changes.items() if name not in TIME_FIELDS}
+
+        targets = self._in_scope(event, scope)
+        if shifts:
+            self._check_shifted_times(targets, shifts)
 
         recorded = []
-        for target in self._in_scope(event, scope):
+        for target in targets:
             target_changes = same_values | {
                 name: getattr(target, name) + shift for name, shift in shifts.items()
             }
@@ -247,6 +281,21 @@ class EventService:
             if (other.start_at, other.id) > (event.start_at, event.id) and self._is_open(other)
         ]
         return [event, *later]
+
+    @staticmethod
+    def _check_shifted_times(targets: list[Event], shifts: dict[str, timedelta]) -> None:
+        """A week with other times than the edited one can end up without a
+        valid duration. Then nothing is saved and the organizer learns which."""
+        no_shift = timedelta()
+        for target in targets:
+            start_at = target.start_at + shifts.get("start_at", no_shift)
+            end_at = target.end_at + shifts.get("end_at", no_shift)
+            if end_at <= start_at:
+                day = (target.start_at + LOCAL_OFFSET).strftime("%d %b %Y")
+                raise InvalidEvent(
+                    f"The event on {day} has other times and would end before it starts. "
+                    "Change that event first, or change only this event"
+                )
 
     def _queue_alerts(self, recorded: list[EventChange]) -> None:
         """FR-17: one save sends each member one alert, about its first change

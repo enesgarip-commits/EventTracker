@@ -3,6 +3,7 @@
 import re
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import User
@@ -55,8 +56,14 @@ class AuthService:
 
         user = User(name=name.strip(), email=email, password_hash=self._hasher.hash(password))
         self._db.add(user)
-        self._db.commit()
+        try:
+            self._db.commit()
+        except IntegrityError as exc:  # the same sign-up arrived twice at once
+            self._db.rollback()
+            raise EmailAlreadyExists("An account with this email already exists") from exc
         self._db.refresh(user)
+        # Failures from before the account existed were not its owner's.
+        self._limiter.reset(self._login_key(email))
         return user
 
     # ---- login (SD-1) ---------------------------------------------------
@@ -64,14 +71,15 @@ class AuthService:
     def authenticate(self, email: str, password: str) -> str:
         """Return a JWT for valid credentials; enforce the 5-in-15-min lock."""
         email = self._normalize_email(email)
-        key = f"login:{email}"
+        key = self._login_key(email)
 
-        if self._limiter.is_blocked(key):
+        # Counted before the slow password check, so logins sent at the same time
+        # cannot all pass the limit.
+        if not self._limiter.try_attempt(key):
             raise LoginLocked("Too many failed attempts. Try again in 15 minutes.")
 
         user = self._find_by_email(email)
         if user is None or not self._hasher.verify(password, user.password_hash):
-            self._limiter.register_failure(key)
             # Same message for unknown email and wrong password, so attackers
             # cannot find out which emails are registered.
             raise InvalidCredentials("Wrong email or password")
@@ -100,9 +108,12 @@ class AuthService:
         return user
 
     def delete_account(self, user: User) -> None:
-        """FR-4 / NFR-4: delete the user and their memberships."""
+        """FR-4 / NFR-4: delete the user, their memberships and their login
+        attempts, which contain the email address."""
+        login_key = self._login_key(user.email)
         self._db.delete(user)
         self._db.commit()
+        self._limiter.reset(login_key)
 
     # ---- helpers --------------------------------------------------------
 
@@ -112,6 +123,10 @@ class AuthService:
     @staticmethod
     def _normalize_email(email: str) -> str:
         return email.strip().lower()
+
+    @staticmethod
+    def _login_key(email: str) -> str:
+        return f"login:{email}"
 
     @classmethod
     def _check_password_policy(cls, password: str) -> None:

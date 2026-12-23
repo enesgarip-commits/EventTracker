@@ -167,18 +167,19 @@ def test_five_wrong_codes_lock_joining(service, ayse, mehmet):
     assert service.join(ayse, passcode=group.passcode).role == Role.ORGANIZER
 
 
-def test_successful_join_clears_earlier_failures(service, ayse, mehmet):
+def test_known_passcode_does_not_allow_more_guesses(service, ayse, mehmet):
+    own = service.create(mehmet, "My group").group
     group = service.create(ayse, "Chess Club").group
     for _ in range(4):
         with pytest.raises(JoinCodeNotFound):
             service.join(mehmet, passcode="ZZZZZZ")
-    service.join(mehmet, passcode=group.passcode)
+    service.join(mehmet, passcode=own.passcode)
 
-    for _ in range(4):
-        with pytest.raises(JoinCodeNotFound):
-            service.join(mehmet, passcode="ZZZZZZ")
+    with pytest.raises(JoinCodeNotFound):
+        service.join(mehmet, passcode="ZZZZZZ")
 
-    assert service.join(mehmet, passcode=group.passcode).role == Role.MEMBER
+    with pytest.raises(JoinLocked):
+        service.join(mehmet, passcode=group.passcode)
 
 
 # ---------------- managing a group (FR-8, FR-9) ----------------

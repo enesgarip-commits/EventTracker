@@ -325,3 +325,42 @@ def test_long_sms_is_cut_but_keeps_the_link(events, ayse, mehmet, chess):
     assert len(text) == 160
     assert "LLL" in text
     assert link.endswith(f"/events/{event.id}")
+
+
+# ---- New-event calendar sync emails (change=None) --------------------------
+
+
+def test_new_event_email_has_details_link_and_ics_attachment(practice, mehmet):
+    composer = AlertComposer(IcsBuilder("alerts@uni.edu"), "http://192.168.1.20:5173", lambda: NOW)
+
+    message = composer.compose(practice, None, mehmet, Channel.EMAIL)
+
+    assert message.to == "mehmet@uni.edu"
+    assert message.subject.startswith("New event: Practice")
+    assert "Chess Club" in message.text
+    assert "Room 204" in message.text
+    assert f"http://192.168.1.20:5173/events/{practice.id}" in message.text
+    assert message.html is not None
+    assert invites(message) == [(practice.uid, "REQUEST", practice.start_at)]
+    entry = Calendar.from_ical(message.ics[0]).events[0]
+    assert entry["ATTENDEE"] == "mailto:mehmet@uni.edu"
+
+
+def test_new_weekly_series_email_leaves_out_canceled_weeks(events, ayse, weekly, mehmet):
+    events.cancel(ayse, weekly[0].id)
+    composer = AlertComposer(IcsBuilder("alerts@uni.edu"), "http://192.168.1.20:5173", lambda: NOW)
+
+    message = composer.compose(weekly[0], None, mehmet, Channel.EMAIL)
+
+    assert [uid for uid, _, _ in invites(message)] == [e.uid for e in weekly[1:]]
+    assert f"/events/{weekly[1].id}" in message.text
+
+
+def test_new_weekly_series_email_attaches_all_occurrences(weekly, mehmet):
+    composer = AlertComposer(IcsBuilder("alerts@uni.edu"), "http://192.168.1.20:5173", lambda: NOW)
+
+    message = composer.compose(weekly[0], None, mehmet, Channel.EMAIL)
+
+    assert "weekly series" in message.text
+    assert [uid for uid, _, _ in invites(message)] == [e.uid for e in weekly]
+    assert all(method == "REQUEST" for _, method, _ in invites(message))

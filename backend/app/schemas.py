@@ -19,9 +19,15 @@ from pydantic import (
 
 from app.models import ChangeScope, Event, EventChange, EventStatus, Membership, Role
 
+# Ids above this do not fit in an SQLite integer.
+RowId = Annotated[int, Field(le=2**63 - 1)]
+PersonName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+]
+
 
 class SignupIn(BaseModel):
-    name: str = Field(min_length=1, max_length=100)
+    name: PersonName
     email: EmailStr
     password: str
 
@@ -37,7 +43,7 @@ class TokenOut(BaseModel):
 
 
 class ProfileIn(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=100)
+    name: PersonName | None = None
     phone: str | None = Field(default=None, max_length=30)
     sms_opt_in: bool | None = None
 
@@ -68,8 +74,16 @@ class GroupIn(BaseModel):
 
 def _to_naive_utc(value: datetime) -> datetime:
     """Times with a zone are converted to UTC; times without one are UTC."""
+    _check_year(value)
     if value.tzinfo is not None:
         value = value.astimezone(UTC).replace(tzinfo=None)
+    return value
+
+
+def _check_year(value: date) -> date:
+    """Keeps typing mistakes out, and dates too large to calculate with."""
+    if not 2000 <= value.year <= 2100:
+        raise ValueError("The year must be between 2000 and 2100")
     return value
 
 
@@ -99,7 +113,7 @@ class EventIn(BaseModel):
     start_at: UtcDatetime
     end_at: UtcDatetime
     description: Description | None = None
-    repeat_weekly_until: date | None = None
+    repeat_weekly_until: Annotated[date, AfterValidator(_check_year)] | None = None
 
     @model_validator(mode="after")
     def end_after_start(self) -> "EventIn":
@@ -153,14 +167,45 @@ class ChangeOut(BaseModel):
     changed_by: str | None
 
     @classmethod
-    def from_change(cls, change: EventChange) -> "ChangeOut":
+    def from_change(
+        cls, change: EventChange, old_values: dict, new_values: dict
+    ) -> "ChangeOut":
         return cls(
-            old_values=change.old_values,
-            new_values=change.new_values,
+            old_values=old_values,
+            new_values=new_values,
             reason=change.reason,
             changed_at=_as_utc(change.changed_at),
             changed_by=change.changed_by.name if change.changed_by else None,
         )
+
+
+def _history(event: Event) -> list[ChangeOut]:
+    """The event's changes, oldest first.
+
+    A stored change has only the values that changed. When it moved one of the
+    two times, the other one is added, so the app can show the whole time range
+    of that moment. It is found by walking back from the event's current times.
+    """
+    times = {name: getattr(event, name).isoformat() for name in ("start_at", "end_at")}
+    history = []
+    for change in reversed(event.history):
+        old_values, new_values = change.old_values, change.new_values
+        if times.keys() & new_values.keys():
+            new_values = times | new_values
+            times = {name: old_values.get(name, times[name]) for name in times}
+            old_values = times | old_values
+        history.append(ChangeOut.from_change(change, old_values, new_values))
+    return history[::-1]
+
+
+def _latest_change(event: Event) -> ChangeOut | None:
+    """FR-20: the last change members must know about. A later edit of only the
+    title or the description does not hide it."""
+    changes = list(zip(event.history, _history(event), strict=True))
+    for change, shown in reversed(changes):
+        if change.is_notifiable():
+            return shown
+    return changes[-1][1] if changes else None
 
 
 class EventOut(BaseModel):
@@ -198,7 +243,7 @@ class EventOut(BaseModel):
             end_at=_as_utc(event.end_at),
             status=event.status,
             sequence=event.sequence,
-            latest_change=ChangeOut.from_change(event.history[-1]) if event.history else None,
+            latest_change=_latest_change(event),
             can_edit=can_edit,
             members_to_notify=members_to_notify if can_edit else None,
         )
@@ -215,7 +260,7 @@ class EventDetailOut(EventOut):
         return cls(
             **base.model_dump(exclude={"latest_change"}),
             latest_change=base.latest_change,
-            history=[ChangeOut.from_change(change) for change in event.history],
+            history=_history(event),
         )
 
 
@@ -240,6 +285,7 @@ class GroupOut(BaseModel):
     created_at: datetime
     role: Role
     muted: bool
+    calendar_sync: bool
     passcode: str | None
     invite_token: str | None
 
@@ -254,6 +300,7 @@ class GroupOut(BaseModel):
             created_at=group.created_at,
             role=membership.role,
             muted=membership.muted,
+            calendar_sync=membership.calendar_sync,
             passcode=group.passcode if organizer else None,
             invite_token=group.invite_token if organizer else None,
         )
@@ -282,6 +329,13 @@ class RoleIn(BaseModel):
 
 
 class MembershipIn(BaseModel):
-    """FR-10: mute or unmute alerts from one group."""
+    """FR-10: mute/unmute alerts or toggle calendar sync (.ics emails for new events)."""
 
-    muted: bool
+    muted: bool | None = None
+    calendar_sync: bool | None = None
+
+    @model_validator(mode="after")
+    def at_least_one_setting(self) -> "MembershipIn":
+        if self.muted is None and self.calendar_sync is None:
+            raise ValueError("Send muted and/or calendar_sync")
+        return self

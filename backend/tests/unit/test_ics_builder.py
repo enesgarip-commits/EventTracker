@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from icalendar import Calendar
 
-from app.models import Event, User
+from app.models import Event, EventStatus, User
 from app.security import RateLimiter
 from app.services.event_service import EventDraft, EventService
 from app.services.group_service import GroupService
@@ -119,3 +119,32 @@ def test_attendee_only_when_given(builder):
     assert invite["ATTENDEE"] == "mailto:sule@uni.edu"
     assert invite["ATTENDEE"].params["CN"] == "Şule, Öz"
     assert "ATTENDEE" not in download
+
+
+def test_build_group_contains_all_events_and_calendar_name(builder):
+    e1 = make_event(uid="e1@eventtracker", title="Week 1")
+    e2 = make_event(
+        uid="e2@eventtracker",
+        title="Week 2",
+        start_at=START + timedelta(days=7),
+        end_at=START + timedelta(days=7, hours=2),
+        status=EventStatus.CANCELED,
+        sequence=1,
+    )
+
+    calendar = Calendar.from_ical(builder.build_group("Chess Club", [e1, e2]))
+
+    assert calendar["METHOD"] == "PUBLISH"
+    assert calendar["X-WR-CALNAME"] == "Chess Club"
+    assert len(calendar.events) == 2
+    assert [e["UID"] for e in calendar.events] == ["e1@eventtracker", "e2@eventtracker"]
+    assert calendar.events[0]["STATUS"] == "CONFIRMED"
+    assert calendar.events[1]["STATUS"] == "CANCELLED"
+
+
+def test_build_group_handles_empty_event_list(builder):
+    calendar = Calendar.from_ical(builder.build_group("Empty Club", []))
+
+    assert calendar["METHOD"] == "PUBLISH"
+    assert calendar["X-WR-CALNAME"] == "Empty Club"
+    assert calendar.events == []

@@ -24,6 +24,7 @@ function copyWithFallback(text) {
 export default function CopyField({ label, value }) {
   const [copied, setCopied] = useState(false);
   const timerRef = useRef(null);
+  const buttonRef = useRef(null);
 
   useEffect(() => {
     return () => {
@@ -46,6 +47,7 @@ export default function CopyField({ label, value }) {
     if (!ok) {
       try {
         ok = copyWithFallback(value);
+        buttonRef.current.focus();
       } catch {
         ok = false;
       }
@@ -64,10 +66,19 @@ export default function CopyField({ label, value }) {
       <span className="copy-label">{label}</span>
       <div className="copy-row">
         <code className="copy-value">{value}</code>
-        <button type="button" className="btn-secondary" onClick={handleCopy}>
+        <button
+          ref={buttonRef}
+          type="button"
+          className="btn-secondary"
+          aria-label={copied ? undefined : `Copy ${label.toLowerCase()}`}
+          onClick={handleCopy}
+        >
           {copied ? 'Copied!' : 'Copy'}
         </button>
       </div>
+      <p role="status" className="visually-hidden">
+        {copied && `${label} copied`}
+      </p>
     </div>
   );
 }
