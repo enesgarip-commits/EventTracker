@@ -38,7 +38,11 @@ class Settings(BaseSettings):
     # How alerts are sent (NFR-10). "console" only logs them.
     email_notifier: Literal["console", "brevo", "off"] = "console"
     brevo_api_key: SecretStr = SecretStr("")
-    sms_notifier: Literal["console", "off"] = "console"
+    sms_notifier: Literal["console", "android", "off"] = "console"
+    # The Android phone that sends the SMS, as its SMS Gateway app shows them
+    sms_gateway_url: str = ""
+    sms_gateway_username: str = ""
+    sms_gateway_password: SecretStr = SecretStr("")
     # Address of the web app, used for links in alerts
     app_url: str = "http://localhost:5173"
 
@@ -70,6 +74,24 @@ class Settings(BaseSettings):
             raise ValueError(
                 "EMAIL_NOTIFIER=brevo needs MAIL_FROM. Put the address of a sender that is "
                 "verified in Brevo in backend/.env, or set EMAIL_NOTIFIER=console."
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _require_sms_gateway_settings(self) -> "Settings":
+        if self.sms_notifier != "android":
+            return self
+        if not self.sms_gateway_url.startswith(("http://", "https://")):
+            raise ValueError(
+                "SMS_NOTIFIER=android needs SMS_GATEWAY_URL, such as http://192.168.1.30:8080. "
+                "Put the address that the SMS Gateway app shows in backend/.env, or set "
+                "SMS_NOTIFIER=console."
+            )
+        if not (self.sms_gateway_username and self.sms_gateway_password.get_secret_value()):
+            raise ValueError(
+                "SMS_NOTIFIER=android needs SMS_GATEWAY_USERNAME and SMS_GATEWAY_PASSWORD. Put "
+                "the values that the SMS Gateway app shows in backend/.env, or set "
+                "SMS_NOTIFIER=console."
             )
         return self
 
