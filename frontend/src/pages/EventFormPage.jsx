@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Link,
   useNavigate,
@@ -12,7 +12,9 @@ import {
   listGroupsRequest,
   updateEventRequest,
 } from '../api/client';
+import ActionButton from '../components/ActionButton';
 import AppHeader from '../components/AppHeader';
+import StatusMessage from '../components/StatusMessage';
 import {
   STATUS_LABELS,
   changesFrom,
@@ -26,6 +28,7 @@ import {
   timeError,
   weeklyCount,
 } from '../utils/eventForm';
+import { usePanelFocus } from '../utils/usePanelFocus';
 
 // /events/new creates an event; /events/:eventId/edit changes or cancels one
 // (US-07 to US-09). Only organizers get here from the app.
@@ -62,7 +65,7 @@ function EventFields({ fields, onChange }) {
             type="time"
             required
             aria-invalid={Boolean(error)}
-            aria-describedby="time-error"
+            aria-describedby={error ? 'time-error' : undefined}
             {...bind('endTime')}
           />
         </label>
@@ -156,16 +159,16 @@ function NewEvent() {
           />
           <WeeklyRepeat fields={fields} repeat={repeat} onChange={setRepeat} />
           <div className="form-actions">
-            <button
+            <ActionButton
               type="submit"
               className="btn-primary"
-              disabled={
+              inactive={
                 submitting ||
                 Boolean(timeError(fields) || repeatError(fields, repeat))
               }
             >
               {submitting ? 'Creating…' : 'Create event'}
-            </button>
+            </ActionButton>
             <Link to="/events" className="muted-link">
               Back
             </Link>
@@ -245,6 +248,19 @@ function EditEvent({ eventId }) {
     newStatus !== event.status;
   const notify = event.members_to_notify;
 
+  // What saving does, shown above the button and read out by screen readers.
+  function saveNote() {
+    if (copying) {
+      return "The later events will get this event's title, place and description. Members are notified if a place or status changes.";
+    }
+    if (nothingToSave) {
+      return '';
+    }
+    return willNotify
+      ? `Saving will notify ${notify} ${notify === 1 ? 'member' : 'members'}.`
+      : 'Title and description edits do not notify members.';
+  }
+
   function handleChange(name, value) {
     setFields((f) => ({ ...f, [name]: value }));
     if (['date', 'startTime', 'endTime'].includes(name)) {
@@ -310,30 +326,19 @@ function EditEvent({ eventId }) {
             placeholder="e.g. The room is taken"
           />
         </label>
-        {copying && (
-          <p className="notify-note" role="status">
-            The later events will get this event&apos;s title, place and
-            description. Members are notified if a place or status changes.
-          </p>
-        )}
-        {!nothingToSave && willNotify && (
-          <p className="notify-note" role="status">
-            Saving will notify {notify} {notify === 1 ? 'member' : 'members'}.
-          </p>
-        )}
-        {!unchanged && !willNotify && (
-          <p className="events-empty" role="status">
-            Title and description edits do not notify members.
-          </p>
-        )}
+        <StatusMessage
+          className={willNotify || copying ? 'notify-note' : 'events-empty'}
+        >
+          {saveNote()}
+        </StatusMessage>
         <div className="form-actions">
-          <button
+          <ActionButton
             type="submit"
             className="btn-primary"
-            disabled={submitting || nothingToSave || Boolean(timeError(fields))}
+            inactive={submitting || nothingToSave || Boolean(timeError(fields))}
           >
             {submitting ? 'Saving…' : 'Save changes'}
-          </button>
+          </ActionButton>
           <Link to="/events" className="muted-link">
             Back
           </Link>
@@ -351,14 +356,7 @@ function CancelEvent({ event, onCanceled }) {
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const panel = useRef(null);
-
-  // On a phone the confirmation opens below the fold; bring it into view.
-  useEffect(() => {
-    if (confirming) {
-      panel.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    }
-  }, [confirming]);
+  const { panelRef, buttonRef } = usePanelFocus(confirming);
 
   async function handleCancel() {
     setError('');
@@ -375,6 +373,7 @@ function CancelEvent({ event, onCanceled }) {
   if (!confirming) {
     return (
       <button
+        ref={buttonRef}
         type="button"
         className="btn-danger-outline"
         onClick={() => setConfirming(true)}
@@ -387,7 +386,8 @@ function CancelEvent({ event, onCanceled }) {
   const notify = event.members_to_notify;
   return (
     <section
-      ref={panel}
+      ref={panelRef}
+      tabIndex={-1}
       className="card danger-zone"
       aria-labelledby="cancel-heading"
     >
@@ -415,14 +415,14 @@ function CancelEvent({ event, onCanceled }) {
         />
       </label>
       <div className="form-actions">
-        <button
+        <ActionButton
           type="button"
           className="btn-danger"
-          disabled={submitting}
+          inactive={submitting}
           onClick={handleCancel}
         >
           {submitting ? 'Canceling…' : 'Yes, cancel the event'}
-        </button>
+        </ActionButton>
         <button
           type="button"
           className="btn-secondary"
@@ -464,12 +464,14 @@ function WeeklyRepeat({ fields, repeat, onChange }) {
               required
               min={fields.date || undefined}
               max={fields.date ? lastWeeklyDate(fields.date) : undefined}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? 'repeat-error' : undefined}
               value={repeat.until}
               onChange={(e) => onChange({ ...repeat, until: e.target.value })}
             />
           </label>
           {error ? (
-            <p className="field-error" role="alert">
+            <p id="repeat-error" className="field-error" role="alert">
               {error}
             </p>
           ) : (

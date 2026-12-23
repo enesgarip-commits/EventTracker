@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import ActionButton from '../components/ActionButton';
 import { LogoMark } from '../components/Icons';
 import { useAuth } from '../context/AuthContext';
 import { afterLoginPath } from '../utils/afterLogin';
+import { usePageTitle } from '../utils/usePageTitle';
 
 export default function LoginPage() {
+  usePageTitle('Log in');
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -35,7 +38,7 @@ export default function LoginPage() {
         <span>EventTracker</span>
       </Link>
       <section className="auth-card" aria-labelledby="login-heading">
-        <h1 id="login-heading" className="auth-title">
+        <h1 id="login-heading" tabIndex={-1} className="auth-title">
           Log in
         </h1>
 
@@ -69,18 +72,21 @@ export default function LoginPage() {
             />
           </label>
 
-          <button
+          <ActionButton
             type="submit"
             className="btn-primary btn-block"
-            disabled={submitting}
+            inactive={submitting}
           >
             {submitting ? 'Logging in…' : 'Log in'}
-          </button>
+          </ActionButton>
         </form>
 
         <div className="auth-footer">
           <Link to="/signup" state={location.state} className="text-link">
             Sign up
+          </Link>
+          <Link to="/help" state={location.state} className="muted-link">
+            Help
           </Link>
           <Link to="/" className="muted-link">
             Back

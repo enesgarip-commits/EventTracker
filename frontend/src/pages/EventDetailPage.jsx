@@ -113,7 +113,9 @@ export default function EventDetailPage() {
             {oldTimeRange ? (
               <span className="changed-value">
                 <del className="old-value">{oldTimeRange}</del>
-                <span aria-hidden="true">→</span>
+                <span role="img" aria-label="changed to">
+                  →
+                </span>
                 <strong>{currentTimeRange}</strong>
               </span>
             ) : (
@@ -131,7 +133,9 @@ export default function EventDetailPage() {
             {oldValues.location ? (
               <span className="changed-value">
                 <del className="old-value">{oldValues.location}</del>
-                <span aria-hidden="true">→</span>
+                <span role="img" aria-label="changed to">
+                  →
+                </span>
                 <strong>{event.location}</strong>
               </span>
             ) : (
@@ -209,7 +213,9 @@ function HistoryItem({ entry, event }) {
                   entry.old_values?.end_at ?? event.end_at
                 )}
               </del>
-              <span aria-hidden="true">→</span>
+              <span role="img" aria-label="changed to">
+                →
+              </span>
               <strong>
                 {formatTimeRange(
                   entry.new_values?.start_at ?? event.start_at,
@@ -226,7 +232,9 @@ function HistoryItem({ entry, event }) {
               <del className="old-value">
                 {formatFieldValue(field, entry.old_values?.[field])}
               </del>
-              <span aria-hidden="true">→</span>
+              <span role="img" aria-label="changed to">
+                →
+              </span>
               <strong>
                 {formatFieldValue(field, entry.new_values?.[field])}
               </strong>
