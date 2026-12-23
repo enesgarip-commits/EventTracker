@@ -117,6 +117,7 @@ def seed(db: Session, now: datetime | None = None) -> SeedSummary:
             start_at=start,
             end_at=start + timedelta(hours=hours),
             location=location,
+            status=EventStatus.ON_TIME,
             sequence=0,
         )
         db.add(new_event)

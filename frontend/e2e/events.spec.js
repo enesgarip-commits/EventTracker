@@ -37,6 +37,14 @@ const test = base.extend({
   },
 });
 
+// After "Create event" the organizer sees the new event's own page.
+async function openMyEvents(page) {
+  await expect(
+    page.getByRole('heading', { name: 'Event details' })
+  ).toBeVisible();
+  await page.getByRole('link', { name: 'My Events', exact: true }).click();
+}
+
 test('a new event appears in the student list', async ({
   organizerPage,
   studentPage,
@@ -48,6 +56,7 @@ test('a new event appears in the student list', async ({
   await organizerPage.getByLabel('Ends').fill('18:00');
   await organizerPage.getByLabel('Location').fill('Library, Hall B');
   await organizerPage.getByRole('button', { name: 'Create event' }).click();
+  await openMyEvents(organizerPage);
   await expect(eventCard(organizerPage, 'Spring tournament')).toBeVisible();
 
   await studentPage.reload();
@@ -69,6 +78,7 @@ test('an event can end after midnight', async ({ organizerPage }) => {
   await expect(create).toBeDisabled();
   await organizerPage.getByLabel('Ends the next day').check();
   await create.click();
+  await openMyEvents(organizerPage);
 
   const card = eventCard(organizerPage, 'Movie night');
   await expect(card).toContainText(/21:00 – .+ 00:30/);
@@ -144,6 +154,43 @@ test('a slow answer from the server does not erase typed changes', async ({
   await expect(organizerPage.getByLabel('Location')).toHaveValue('Room 101');
 });
 
+test('an event far in the future can be found', async ({ organizerPage }) => {
+  await organizerPage.getByRole('link', { name: 'New event' }).click();
+  await organizerPage.getByLabel('Title').fill('Graduation party');
+  await organizerPage.getByLabel('Date').fill(dateIn(100));
+  await organizerPage.getByLabel('Starts').fill('14:00');
+  await organizerPage.getByLabel('Ends').fill('18:00');
+  await organizerPage.getByLabel('Location').fill('Garden');
+  await organizerPage.getByRole('button', { name: 'Create event' }).click();
+  await expect(
+    organizerPage.getByRole('heading', { name: 'Graduation party' })
+  ).toBeVisible();
+
+  await organizerPage
+    .getByRole('link', { name: 'My Events', exact: true })
+    .click();
+  await organizerPage.getByLabel('Period').selectOption('All upcoming');
+  await expect(eventCard(organizerPage, 'Graduation party')).toBeVisible();
+});
+
+test('a page shows changes when the student comes back to it', async ({
+  club,
+  studentPage,
+}) => {
+  await studentPage.getByLabel('Period').selectOption('2 weeks');
+  await expect(studentPage.getByText('No upcoming events')).toBeVisible();
+  await club.addEvent();
+  await studentPage.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(eventCard(studentPage, 'Chess practice')).toBeVisible();
+});
+
+test('a wrong event link says that there is no such event', async ({
+  studentPage,
+}) => {
+  await studentPage.goto('/events/abc');
+  await expect(studentPage.getByRole('alert')).toHaveText('Event not found');
+});
+
 test('a canceled event stays in the list, crossed out', async ({
   club,
   organizerPage,
@@ -186,6 +233,7 @@ test('canceling one week leaves the other weeks alone', async ({
   await organizerPage.getByLabel('Repeat weekly').check();
   await organizerPage.getByLabel('Last event on').fill(dateIn(16));
   await organizerPage.getByRole('button', { name: 'Create event' }).click();
+  await openMyEvents(organizerPage);
 
   await eventCard(organizerPage, 'Weekly lecture')
     .getByRole('link', { name: 'Edit or cancel' })

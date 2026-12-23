@@ -33,6 +33,39 @@ test('a student joins with the passcode the organizer sees', async ({
   ).toContainText('You joined Chess Club.');
 });
 
+test('an organizer sees who joined and is asked before stepping down', async ({
+  page,
+  request,
+}) => {
+  const organizer = await signUp(request, 'Olivia Organizer');
+  const group = await createGroup(request, organizer, 'Chess Club');
+  await logIn(page, organizer);
+  await page.getByRole('link', { name: 'Groups', exact: true }).click();
+  const members = page.getByText('Members and organizers');
+  await members.click();
+  await expect(page.getByText('Olivia Organizer (you)')).toBeVisible();
+
+  await joinGroup(request, await signUp(request, 'Sam Student'), group);
+  await members.click();
+  await members.click();
+  await expect(page.getByText('Sam Student')).toBeVisible();
+  await page.getByRole('button', { name: 'Make organizer' }).click();
+  await expect(
+    page.getByText('Sam Student is now an organizer.')
+  ).toBeVisible();
+
+  const own = page.getByRole('listitem').filter({ hasText: '(you)' }).last();
+  await own.getByRole('button', { name: 'Remove organizer' }).click();
+  await expect(page.getByText('Stop being an organizer?')).toBeFocused();
+  await own.getByRole('button', { name: 'Cancel' }).click();
+  await own.getByRole('button', { name: 'Remove organizer' }).click();
+  await own.getByRole('button', { name: 'Yes, step down' }).click();
+  await expect(
+    page.getByText('Olivia Organizer is now a member.')
+  ).toBeVisible();
+  await expect(members).toBeHidden();
+});
+
 test('a wrong passcode shows an error', async ({ page, request }) => {
   await logIn(page, await signUp(request, 'Student'));
   await page.getByRole('link', { name: 'Join a group' }).click();

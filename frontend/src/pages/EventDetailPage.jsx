@@ -13,6 +13,7 @@ import {
 } from '../components/Icons';
 import { formatDateTime, formatTimeRange } from '../utils/eventDays';
 import { STATUS_LABELS } from '../utils/eventForm';
+import { useReturnCount } from '../utils/useReturnCount';
 
 const FIELD_LABELS = {
   title: 'Title',
@@ -39,6 +40,7 @@ export default function EventDetailPage() {
   const { eventId } = useParams();
   const [event, setEvent] = useState(null);
   const [error, setError] = useState('');
+  const returnCount = useReturnCount();
 
   useEffect(() => {
     let cancelled = false;
@@ -48,7 +50,7 @@ export default function EventDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [eventId]);
+  }, [eventId, returnCount]);
 
   if (!event) {
     return (

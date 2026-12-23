@@ -328,7 +328,8 @@ export default function ProfilePage() {
             </h2>
             <p className="events-empty">
               Permanently delete your account, personal data, and group
-              memberships. This cannot be undone.
+              memberships. Groups where you are the only member are deleted with
+              all their events. This cannot be undone.
             </p>
             {deleteError && (
               <p className="form-error" role="alert">

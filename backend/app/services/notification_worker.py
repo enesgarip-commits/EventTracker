@@ -115,7 +115,10 @@ class NotificationWorker:
                     NotificationJob.next_attempt_at <= self._clock(),
                     NotificationJob.id.not_in(list(self._unsaved)),
                 )
-                .order_by(NotificationJob.next_attempt_at, NotificationJob.id)
+                # Emails first: an SMS phone that does not answer is slow (NFR-2).
+                .order_by(
+                    NotificationJob.channel, NotificationJob.next_attempt_at, NotificationJob.id
+                )
                 .limit(BATCH_SIZE)
                 .options(
                     joinedload(NotificationJob.event),

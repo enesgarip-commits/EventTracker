@@ -476,11 +476,11 @@ a {
 
 .password-toggle {
   position: absolute;
-  right: 2px;
+  right: 1px;
   top: 50%;
   transform: translateY(-50%);
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -494,11 +494,6 @@ a {
 .password-toggle:hover {
   color: var(--gray-900);
   background-color: var(--gray-100);
-}
-
-.password-toggle:focus-visible {
-  outline: none;
-  box-shadow: var(--focus);
 }
 
 .field-error {
@@ -1558,6 +1553,13 @@ a {
   transition: background-color 0.15s;
 }
 
+/* Makes the area that reacts to a tap 44px high (NFR-6). */
+.switch-control::after {
+  content: '';
+  position: absolute;
+  inset: -7px 0;
+}
+
 /* The switch is 30px high; this makes the area to tap 44px. */
 .switch-control::before {
   content: '';
@@ -1624,6 +1626,7 @@ a {
    What changed, event details and change history (US-08, US-12, FR-16, FR-20)
    ------------------------------------------------------------------------- */
 .event-title-link {
+  padding: 10px 0; /* a larger tap area; does not move other lines */
   color: inherit;
   text-decoration: none;
 }

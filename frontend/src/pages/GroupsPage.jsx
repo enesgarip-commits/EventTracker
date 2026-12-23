@@ -295,6 +295,8 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
   const [members, setMembers] = useState(null);
   const [loadingMembers, setLoadingMembers] = useState(false);
   const [updatingMemberId, setUpdatingMemberId] = useState(null);
+  const [confirmStepDown, setConfirmStepDown] = useState(false);
+  const stepDownPanel = usePanelFocus(confirmStepDown);
 
   const nameRef = useRef(null);
   const isOrganizer = group.role === 'ORGANIZER';
@@ -389,7 +391,7 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
   }
 
   async function handleMembersToggle(event) {
-    if (!event.currentTarget.open || members !== null || loadingMembers) {
+    if (!event.currentTarget.open || loadingMembers) {
       return;
     }
     setError('');
@@ -439,6 +441,7 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
       setError(err.message || 'Unable to update member role.');
     } finally {
       setUpdatingMemberId(null);
+      setConfirmStepDown(false);
     }
   }
 
@@ -536,7 +539,9 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
             <span>Members and organizers</span>
             <ChevronDownIcon size={18} />
           </summary>
-          {loadingMembers && <p className="events-empty">Loading members…</p>}
+          {loadingMembers && !members && (
+            <p className="events-empty">Loading members…</p>
+          )}
           {members && (
             <ul className="member-list">
               {[...members]
@@ -557,6 +562,8 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
                 .map((member) => {
                   const memberIsOrganizer = member.role === 'ORGANIZER';
                   const busy = updatingMemberId === member.user_id;
+                  const steppingDown =
+                    memberIsOrganizer && member.user_id === currentUserId;
                   return (
                     <li key={member.user_id} className="member-row">
                       <div className="member-info">
@@ -570,23 +577,59 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
                           {memberIsOrganizer ? 'Organizer' : 'Member'}
                         </span>
                       </div>
-                      <ActionButton
-                        type="button"
-                        className={`${memberIsOrganizer ? 'btn-danger-muted' : 'btn-secondary'} btn-compact`}
-                        inactive={busy}
-                        onClick={() =>
-                          handleSetRole(
-                            member,
-                            memberIsOrganizer ? 'MEMBER' : 'ORGANIZER'
-                          )
-                        }
-                      >
-                        {busy
-                          ? 'Saving…'
-                          : memberIsOrganizer
-                            ? 'Remove organizer'
-                            : 'Make organizer'}
-                      </ActionButton>
+                      {steppingDown && confirmStepDown ? (
+                        <div className="inline-confirm">
+                          <p ref={stepDownPanel.panelRef} tabIndex={-1}>
+                            Stop being an organizer? You can no longer change
+                            events here, and only another organizer can make you
+                            one again.
+                          </p>
+                          <div className="form-actions">
+                            <ActionButton
+                              type="button"
+                              className="btn-danger"
+                              inactive={busy}
+                              onClick={() => handleSetRole(member, 'MEMBER')}
+                            >
+                              {busy ? 'Saving…' : 'Yes, step down'}
+                            </ActionButton>
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              disabled={busy}
+                              onClick={() => setConfirmStepDown(false)}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          ref={steppingDown ? stepDownPanel.buttonRef : null}
+                          type="button"
+                          className={`${memberIsOrganizer ? 'btn-danger-muted' : 'btn-secondary'} btn-compact`}
+                          aria-disabled={busy}
+                          onClick={() => {
+                            if (busy) {
+                              return;
+                            }
+                            if (steppingDown) {
+                              setConfirmStepDown(true);
+                            } else {
+                              handleSetRole(
+                                member,
+                                memberIsOrganizer ? 'MEMBER' : 'ORGANIZER'
+                              );
+                            }
+                          }}
+                        >
+                          {busy
+                            ? 'Saving…'
+                            : memberIsOrganizer
+                              ? 'Remove organizer'
+                              : 'Make organizer'}
+                        </button>
+                      )}
                     </li>
                   );
                 })}
@@ -648,7 +691,8 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
           >
             <p ref={leavePanel.panelRef} tabIndex={-1}>
               Leave <strong>{group.name}</strong>? Its events will disappear
-              from My Events and you will stop receiving alerts.
+              from My Events and you will stop receiving alerts. If you are its
+              last member, the group and all its events are deleted.
             </p>
             <div className="form-actions">
               <ActionButton

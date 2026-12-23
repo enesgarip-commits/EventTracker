@@ -2,13 +2,14 @@
 
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from threading import Barrier
 
 import pytest
 from sqlalchemy.orm import sessionmaker
 
 from app.database import Base, make_engine
-from app.models import Group, Membership, Role, User
+from app.models import Event, EventStatus, Group, Membership, Role, User, utcnow
 from app.security import PasswordHasher, RateLimiter, TokenService
 from app.services.auth_service import (
     AuthService,
@@ -16,6 +17,7 @@ from app.services.auth_service import (
     InvalidCredentials,
     LoginLocked,
 )
+from app.services.event_service import EventClosed, EventService
 from app.services.group_service import (
     AccountDeletionBlocked,
     GroupService,
@@ -27,6 +29,7 @@ SECRET = "test-secret-key-that-is-at-least-32-bytes"
 EXPECTED_ERRORS = (
     AccountDeletionBlocked,
     EmailAlreadyExists,
+    EventClosed,
     InvalidCredentials,
     LastOrganizer,
     LoginLocked,
@@ -164,6 +167,43 @@ def test_one_of_two_organizers_always_stays(sessions, at_once, chess, monkeypatc
     assert results.count(None) == results.count(refused) == 1
     with sessions() as db:
         assert len(db.get(Group, group_id).organizers()) == 1
+
+
+@pytest.mark.parametrize("first_action", ["edit", "cancel"])
+def test_a_canceled_event_stays_canceled(sessions, at_once, chess, monkeypatch, first_action):
+    group_id, organizers = chess
+    with sessions() as db:
+        start = utcnow() + timedelta(days=1)
+        event = Event(
+            group_id=group_id,
+            title="Practice",
+            location="Room 204",
+            start_at=start,
+            end_at=start + timedelta(hours=1),
+        )
+        db.add(event)
+        db.commit()
+        event_id = event.id
+    monkeypatch.setattr(EventService, "get_for", slow(EventService.get_for))
+
+    def act(db, number):
+        service = EventService(db)
+        user = db.get(User, organizers[number])
+        if number == 0 and first_action == "edit":
+            service.edit(user, event_id, {"location": "Room 101"})
+        else:
+            service.cancel(user, event_id)
+
+    results = at_once(2, act)
+
+    assert results[1] is None or first_action == "cancel"
+    assert results.count(None) + results.count(EventClosed) == 2
+    with sessions() as db:
+        event = db.get(Event, event_id)
+        assert event.status == EventStatus.CANCELED
+        # Each accepted change has its own number, or calendars ignore it.
+        assert event.sequence == len(event.history) == results.count(None)
+        assert [c.new_values.get("status") for c in event.history].count("CANCELED") == 1
 
 
 def test_logins_at_once_check_at_most_five_passwords(sessions, at_once, monkeypatch):

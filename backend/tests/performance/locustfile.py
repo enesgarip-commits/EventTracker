@@ -10,7 +10,8 @@ The run passes, with exit code 0, if (SRS NFR-1):
   * with 100 concurrent virtual users
 
 How to run (from backend/), see also README "Running for a demo or load test":
-  0. Delete eventtracker.db so the run starts from an empty database.
+  0. Set EMAIL_NOTIFIER=console and SMS_NOTIFIER=console in .env, so the run
+     sends no real alerts. Delete eventtracker.db to start from an empty database.
   1. uvicorn app.main:app --port 8000
      One process, without --reload or --workers (issue #45 has the numbers).
   2. locust -f tests/performance/locustfile.py --host http://127.0.0.1:8000
@@ -46,7 +47,7 @@ class Student(HttpUser):
         self.changes = 0
 
         # Every virtual user gets its own account.
-        self.email = f"load-{uuid.uuid4().hex[:10]}@uni.edu"
+        self.email = f"load-{uuid.uuid4().hex[:10]}@example.com"
         self.client.post(
             "/auth/signup",
             json={"name": "Load Test", "email": self.email, "password": PASSWORD},

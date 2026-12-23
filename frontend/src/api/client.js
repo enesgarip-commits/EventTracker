@@ -60,9 +60,9 @@ async function send(path, options = {}) {
     headers,
   });
 
-  // The session expired or the token was revoked: log out, which sends the
-  // user to the log-in page. A 401 without a token is a wrong password.
-  if (response.status === 401 && token) {
+  // The session expired, or the user logged out in another tab: log out here
+  // too, which leads to the log-in page. At log-in it is a wrong password.
+  if (response.status === 401 && path !== '/auth/login') {
     setStoredToken(null);
     onSessionExpired();
   }
@@ -185,7 +185,11 @@ export function listEventsRequest({ period, groupId }) {
   return request(`/events?${params}`);
 }
 
-export function getEventRequest(eventId) {
+export async function getEventRequest(eventId) {
+  // The id comes from the address bar, so it can be anything.
+  if (!/^\d+$/.test(eventId)) {
+    throw new Error('Event not found');
+  }
   return request(`/events/${eventId}`);
 }
 

@@ -55,6 +55,7 @@ def test_changed_events_have_history_and_new_sequence(summary):
         assert change.reason
         assert change.is_notifiable()
         assert set(change.old_values) == set(change.new_values)
+        assert None not in change.old_values.values()
 
 
 def test_delay_moves_start_time(db, summary):
