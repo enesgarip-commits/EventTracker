@@ -23,6 +23,7 @@ from app.models import (
     utcnow,
 )
 from app.services.group_service import GroupNotFound, NotOrganizer
+from app.services.notification_service import NotificationService
 
 # Turkey stays on UTC+3 all year; "today" ends at local midnight.
 LOCAL_OFFSET = timedelta(hours=3)
@@ -71,6 +72,7 @@ class EventService:
     def __init__(self, db: Session, clock: Callable[[], datetime] = utcnow):
         self._db = db
         self._clock = clock
+        self._notifications = NotificationService(db, clock)
 
     # ---- create (FR-11, FR-12) --------------------------------------------
 
@@ -195,6 +197,7 @@ class EventService:
         shifts = {name: changed[name] - getattr(event, name) for name in TIME_FIELDS if name in changed}
         same_values = {name: value for name, value in changed.items() if name not in TIME_FIELDS}
 
+        recorded = []
         for target in self._in_scope(event, scope):
             target_changes = same_values | {
                 name: getattr(target, name) + shift for name, shift in shifts.items()
@@ -204,7 +207,8 @@ class EventService:
             if new_status != target.status:
                 target_changed["status"] = new_status
             if target_changed:
-                self._record(target, user, target_changed, reason, scope)
+                recorded.append(self._record(target, user, target_changed, reason, scope))
+        self._queue_alerts(recorded)
         self._db.commit()
         return event
 
@@ -218,8 +222,11 @@ class EventService:
         scope: ChangeScope = ChangeScope.THIS_EVENT,
     ) -> Event:
         event = self._require_open_event(user, event_id)
-        for target in self._in_scope(event, scope):
+        recorded = [
             self._record(target, user, {"status": EventStatus.CANCELED}, reason, scope)
+            for target in self._in_scope(event, scope)
+        ]
+        self._queue_alerts(recorded)
         self._db.commit()
         return event
 
@@ -240,6 +247,16 @@ class EventService:
             if (other.start_at, other.id) > (event.start_at, event.id) and self._is_open(other)
         ]
         return [event, *later]
+
+    def _queue_alerts(self, recorded: list[EventChange]) -> None:
+        """FR-17: one save sends each member one alert, about its first change
+        that needs one. That is the edited occurrence, unless only later ones
+        changed in a way members must know (for example a new status that the
+        edited occurrence already had).
+        """
+        for change in recorded:
+            if self._notifications.enqueue_change(change.event, change):
+                break
 
     def _is_open(self, event: Event) -> bool:
         return event.status != EventStatus.CANCELED and event.end_at > self._clock()
@@ -274,22 +291,22 @@ class EventService:
         changed: dict,
         reason: str | None,
         scope: ChangeScope = ChangeScope.THIS_EVENT,
-    ) -> None:
+    ) -> EventChange:
         old_values = {name: _as_json(getattr(event, name)) for name in changed}
         for name, value in changed.items():
             setattr(event, name, value)
         event.sequence += 1  # calendar apps replace the old entry (FR-23)
-        self._db.add(
-            EventChange(
-                event=event,
-                changed_by=user,
-                old_values=old_values,
-                new_values={name: _as_json(value) for name, value in changed.items()},
-                reason=reason,
-                scope=scope,
-                changed_at=self._clock(),
-            )
+        change = EventChange(
+            event=event,
+            changed_by=user,
+            old_values=old_values,
+            new_values={name: _as_json(value) for name, value in changed.items()},
+            reason=reason,
+            scope=scope,
+            changed_at=self._clock(),
         )
+        self._db.add(change)
+        return change
 
     @staticmethod
     def _suggest_status(event: Event, changed: dict) -> EventStatus:
