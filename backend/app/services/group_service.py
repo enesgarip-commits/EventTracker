@@ -53,7 +53,9 @@ class GroupService:
     ) -> Membership:
         """FR-7: 5 wrong codes in 15 minutes lock joining for this user.
 
-        Joining a group the user is already in returns the existing membership.
+        A successful join does not clear earlier failures: otherwise a passcode
+        the user knows would allow endless guesses at others. Joining a group
+        the user is already in returns the existing membership.
         """
         key = f"join:{user.id}"
         if self._limiter.is_blocked(key):
@@ -74,7 +76,6 @@ class GroupService:
             membership = Membership(user=user, group=group, role=Role.MEMBER)
             self._db.add(membership)
             self._db.commit()
-        self._limiter.reset(key)
         return membership
 
     def list_for(self, user: User) -> list[Membership]:
