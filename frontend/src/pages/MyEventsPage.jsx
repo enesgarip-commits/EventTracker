@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { listEventsRequest, listGroupsRequest } from '../api/client';
 import AppHeader from '../components/AppHeader';
+import StatusBadge from '../components/StatusBadge';
 import {
+  ChevronDownIcon,
   ClockIcon,
   PencilIcon,
   PinIcon,
@@ -12,19 +14,37 @@ import {
 } from '../components/Icons';
 import { formatTimeRange, groupByDay } from '../utils/eventDays';
 
+function startOfWeek(date) {
+  const day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  // Monday = 0, Tuesday = 1, ..., Sunday = 6
+  const offset = (day.getDay() + 6) % 7;
+  day.setDate(day.getDate() - offset);
+  return day;
+}
+
+function getWeekLabel(weekStart, today = new Date()) {
+  const thisWeek = startOfWeek(today);
+  const days = Math.round((weekStart - thisWeek) / 86_400_000);
+  const dateText = weekStart.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+  });
+  if (days === 0) {
+    return `This week · Mon ${dateText}`;
+  }
+  if (days === 7) {
+    return `Next week · Mon ${dateText}`;
+  }
+  return `Week of Mon ${dateText}`;
+}
+
 const PERIODS = [
   { value: 'today', label: 'Today' },
+  { value: 'tomorrow', label: 'Tomorrow' },
   { value: 'week', label: '1 week' },
   { value: '2weeks', label: '2 weeks' },
   { value: 'month', label: '1 month' },
 ];
-
-const STATUS_LABELS = {
-  ON_TIME: 'On time',
-  DELAYED: 'Delayed',
-  MOVED: 'Moved',
-  CANCELED: 'Canceled',
-};
 
 // FR-19: the last period and group choice is remembered on this device.
 const FILTERS_KEY = 'eventtracker_event_filters';
@@ -37,9 +57,16 @@ function loadFilters() {
     saved = null;
   }
   const knownPeriod = PERIODS.some((p) => p.value === saved?.period);
+  // `groupIds: null` means all groups are selected. Also migrate old `groupId`.
+  let groupIds = null;
+  if (Array.isArray(saved?.groupIds)) {
+    groupIds = saved.groupIds.map(String);
+  } else if (typeof saved?.groupId === 'string' && saved.groupId !== '') {
+    groupIds = [saved.groupId];
+  }
   return {
     period: knownPeriod ? saved.period : 'week',
-    groupId: typeof saved?.groupId === 'string' ? saved.groupId : '',
+    groupIds,
   };
 }
 
@@ -49,10 +76,12 @@ export default function MyEventsPage() {
   const [events, setEvents] = useState(null);
   const [error, setError] = useState('');
 
-  // A remembered group the user has since left falls back to "All groups".
-  const groupId = groups?.some((g) => String(g.id) === filters.groupId)
-    ? filters.groupId
-    : '';
+  // Keep only IDs of groups the user is still in; null means all groups.
+  const allGroupIds = groups ? groups.map((g) => String(g.id)) : [];
+  const selectedGroupIds =
+    filters.groupIds === null
+      ? allGroupIds
+      : filters.groupIds.filter((id) => allGroupIds.includes(id));
 
   useEffect(() => {
     let cancelled = false;
@@ -70,19 +99,36 @@ export default function MyEventsPage() {
     }
     let cancelled = false;
     setEvents(null);
-    listEventsRequest({ period: filters.period, groupId })
+    listEventsRequest({ period: filters.period })
       .then((data) => !cancelled && setEvents(data))
       .catch((err) => !cancelled && setError(err.message));
     return () => {
       cancelled = true;
     };
-  }, [groups, filters.period, groupId]);
+  }, [groups, filters.period]);
 
   function updateFilters(change) {
     const next = { ...filters, ...change };
     setFilters(next);
     localStorage.setItem(FILTERS_KEY, JSON.stringify(next));
   }
+
+  function handleToggleGroup(id) {
+    const current = new Set(selectedGroupIds);
+    if (current.has(id)) {
+      current.delete(id);
+    } else {
+      current.add(id);
+    }
+    const nextIds = allGroupIds.filter((gid) => current.has(gid));
+    updateFilters({
+      groupIds: nextIds.length === allGroupIds.length ? null : nextIds,
+    });
+  }
+
+  const visibleEvents =
+    events &&
+    events.filter((ev) => selectedGroupIds.includes(String(ev.group_id)));
 
   return (
     <main className="events-page">
@@ -132,70 +178,217 @@ export default function MyEventsPage() {
                 ))}
               </select>
             </label>
-            <label className="field">
-              <span>Group</span>
-              <select
-                value={groupId}
-                onChange={(e) => updateFilters({ groupId: e.target.value })}
-              >
-                <option value="">All groups</option>
-                {groups.map((g) => (
-                  <option key={g.id} value={String(g.id)}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <GroupFilterMenu
+              groups={groups}
+              selectedIds={selectedGroupIds}
+              onToggle={handleToggleGroup}
+              onSelectAll={() => updateFilters({ groupIds: null })}
+              onClearAll={() => updateFilters({ groupIds: [] })}
+            />
           </div>
 
           {events === null && !error && (
             <p className="events-empty">Loading…</p>
           )}
-          {events?.length === 0 && (
+          {events !== null && selectedGroupIds.length === 0 && (
+            <div className="card empty-state empty-centered">
+              <p className="empty-title">No groups selected</p>
+              <p>Choose at least one group above to see its events.</p>
+            </div>
+          )}
+          {visibleEvents?.length === 0 && selectedGroupIds.length > 0 && (
             <div className="card empty-state empty-centered">
               <p className="empty-title">No upcoming events</p>
               <p>Nothing is planned in this period. Try a longer period.</p>
             </div>
           )}
-          {events &&
-            groupByDay(events).map((section) => (
-              <section key={section.day.getTime()} aria-label={section.label}>
-                <h2 className="day-title">
-                  {section.label}
-                  <span className="day-count" aria-hidden="true">
-                    {section.events.length}
-                  </span>
-                </h2>
-                <ul className="event-list">
-                  {section.events.map((event) => (
-                    <EventCard key={event.id} event={event} day={section.day} />
-                  ))}
-                </ul>
-              </section>
-            ))}
+          {visibleEvents &&
+            visibleEvents.length > 0 &&
+            groupByDay(visibleEvents).map((section, index, sections) => {
+              const prev = sections[index - 1];
+              const currentWeek = startOfWeek(section.day);
+              const prevWeek = prev ? startOfWeek(prev.day) : null;
+              const isNewWeek = Boolean(
+                prevWeek && currentWeek.getTime() !== prevWeek.getTime()
+              );
+              const weekTitle = getWeekLabel(currentWeek);
+              return (
+                <div key={section.day.getTime()}>
+                  {isNewWeek && (
+                    <div className="week-divider" role="separator">
+                      <span>{weekTitle}</span>
+                    </div>
+                  )}
+                  <section aria-label={section.label}>
+                    <h2 className="day-title">
+                      {section.label}
+                      <span className="day-count" aria-hidden="true">
+                        {section.events.length}
+                      </span>
+                    </h2>
+                    <ul className="event-list">
+                      {section.events.map((event) => (
+                        <EventCard
+                          key={event.id}
+                          event={event}
+                          day={section.day}
+                        />
+                      ))}
+                    </ul>
+                  </section>
+                </div>
+              );
+            })}
         </>
       )}
     </main>
   );
 }
 
+function GroupFilterMenu({
+  groups,
+  selectedIds,
+  onToggle,
+  onSelectAll,
+  onClearAll,
+}) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) {
+      return undefined;
+    }
+    function handlePointerDown(event) {
+      if (!containerRef.current?.contains(event.target)) {
+        setOpen(false);
+      }
+    }
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') {
+        setOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
+
+  let summary = 'All groups';
+  if (selectedIds.length === 0) {
+    summary = 'No groups';
+  } else if (selectedIds.length === 1) {
+    const chosen = groups.find((g) => String(g.id) === selectedIds[0]);
+    summary = chosen?.name ?? '1 group';
+  } else if (selectedIds.length < groups.length) {
+    summary = `${selectedIds.length} of ${groups.length} groups`;
+  }
+
+  return (
+    <div className="field group-filter" ref={containerRef}>
+      <span id="group-filter-label">Groups</span>
+      <button
+        type="button"
+        className="group-filter-trigger"
+        aria-labelledby="group-filter-label"
+        aria-expanded={open}
+        aria-haspopup="true"
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span className="group-filter-summary">{summary}</span>
+        <ChevronDownIcon size={18} />
+      </button>
+
+      {open && (
+        <div
+          className="group-filter-panel"
+          role="group"
+          aria-label="Filter by group"
+        >
+          <div className="group-filter-actions">
+            <button
+              type="button"
+              className="group-filter-link"
+              onClick={onSelectAll}
+              disabled={selectedIds.length === groups.length}
+            >
+              Select all
+            </button>
+            <button
+              type="button"
+              className="group-filter-link"
+              onClick={onClearAll}
+              disabled={selectedIds.length === 0}
+            >
+              Clear
+            </button>
+          </div>
+          <ul className="group-filter-list">
+            {groups.map((group) => {
+              const id = String(group.id);
+              const checked = selectedIds.includes(id);
+              return (
+                <li key={group.id}>
+                  <label className="checkbox-field group-filter-option">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => onToggle(id)}
+                    />
+                    <span>{group.name}</span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function EventCard({ event, day }) {
   const canceled = event.status === 'CANCELED';
   const status = event.status.toLowerCase();
+  const change = event.latest_change;
+  const oldValues = change?.old_values ?? {};
+
+  const timeChanged = Boolean(oldValues.start_at || oldValues.end_at);
+  const oldTimeRange = timeChanged
+    ? formatTimeRange(
+        oldValues.start_at ?? event.start_at,
+        oldValues.end_at ?? event.end_at,
+        day
+      )
+    : null;
+  const currentTimeRange = formatTimeRange(event.start_at, event.end_at, day);
+  const oldLocation = oldValues.location ?? null;
+
   return (
     <li
       className={`card event-card event-${status}${canceled ? ' event-canceled' : ''}`}
     >
       <div className="event-top">
-        <strong className="event-title">{event.title}</strong>
-        <span className={`status-badge status-${status}`}>
-          {STATUS_LABELS[event.status]}
-        </span>
+        <Link to={`/events/${event.id}`} className="event-title-link">
+          <strong className="event-title">{event.title}</strong>
+        </Link>
+        <StatusBadge status={event.status} />
       </div>
       <ul className="event-meta">
         <li>
           <ClockIcon />
-          {formatTimeRange(event.start_at, event.end_at, day)}
+          {oldTimeRange ? (
+            <span className="changed-value">
+              <del className="old-value">{oldTimeRange}</del>
+              <span aria-hidden="true">→</span>
+              <strong>{currentTimeRange}</strong>
+            </span>
+          ) : (
+            currentTimeRange
+          )}
           {event.series_id && (
             <span className="weekly-tag">
               <RepeatIcon size={14} />
@@ -205,19 +398,38 @@ function EventCard({ event, day }) {
         </li>
         <li>
           <PinIcon />
-          {event.location}
+          {oldLocation ? (
+            <span className="changed-value">
+              <del className="old-value">{oldLocation}</del>
+              <span aria-hidden="true">→</span>
+              <strong>{event.location}</strong>
+            </span>
+          ) : (
+            event.location
+          )}
         </li>
         <li>
           <UsersIcon />
           {event.group_name}
         </li>
       </ul>
-      {event.can_edit && (
-        <Link to={`/events/${event.id}/edit`} className="event-edit">
-          <PencilIcon size={16} />
-          Edit or cancel
-        </Link>
+      {change?.reason && (
+        <p className="change-reason">
+          “{change.reason}”
+          {change.changed_by && <span> — {change.changed_by}</span>}
+        </p>
       )}
+      <div className="event-card-actions">
+        <Link to={`/events/${event.id}`} className="event-edit">
+          {change ? 'Details & history' : 'Details'}
+        </Link>
+        {event.can_edit && (
+          <Link to={`/events/${event.id}/edit`} className="event-edit">
+            <PencilIcon size={16} />
+            Edit or cancel
+          </Link>
+        )}
+      </div>
     </li>
   );
 }

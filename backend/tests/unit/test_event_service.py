@@ -296,6 +296,19 @@ def test_today_ends_at_local_midnight(events, ayse, mehmet, chess):
     assert titles(events.list_for(mehmet, Period.TWO_WEEKS)) == ["Tonight", "After midnight"]
 
 
+def test_tomorrow_covers_only_the_next_local_day(events, ayse, mehmet, chess):
+    # NOW is 12:00 local; tomorrow runs from +12h to +36h.
+    events.create(ayse, chess.id, draft(start_in_hours=2, hours=1, title="Today"))
+    events.create(ayse, chess.id, draft(start_in_hours=13, hours=1, title="Tomorrow morning"))
+    events.create(ayse, chess.id, draft(start_in_hours=35, hours=1, title="Tomorrow night"))
+    events.create(ayse, chess.id, draft(start_in_hours=37, hours=1, title="Day after"))
+
+    assert titles(events.list_for(mehmet, Period.TOMORROW)) == [
+        "Tomorrow morning",
+        "Tomorrow night",
+    ]
+
+
 def test_canceled_and_ongoing_events_stay_until_they_end(events, ayse, mehmet, chess, clock):
     event = events.create(ayse, chess.id, draft(start_in_hours=1, hours=2))
     events.cancel(ayse, event.id)
