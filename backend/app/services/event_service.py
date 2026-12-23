@@ -13,11 +13,14 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.models import (
     ChangeScope,
+    Channel,
     Event,
     EventChange,
     EventSeries,
     EventStatus,
+    Group,
     Membership,
+    NotificationJob,
     Role,
     User,
     utcnow,
@@ -107,6 +110,21 @@ class EventService:
             for start in starts
         ]
         self._db.add_all(occurrences)
+        self._db.flush()
+        group = self._db.get(Group, group_id)
+        if group is not None:
+            now = self._clock()
+            for recipient in group.calendar_sync_recipients():
+                for occurrence in occurrences:
+                    self._db.add(
+                        NotificationJob(
+                            event_id=occurrence.id,
+                            change_id=None,
+                            recipient_id=recipient.id,
+                            channel=Channel.EMAIL,
+                            next_attempt_at=now,
+                        )
+                    )
         self._db.commit()
         return occurrences[0]
 
@@ -146,6 +164,18 @@ class EventService:
             .order_by(Event.start_at, Event.id)
         )
         return list(self._db.scalars(query))
+
+    def list_upcoming_for_group(self, user: User, group_id: int) -> tuple[Group, list[Event]]:
+        membership = self._membership(user.id, group_id)
+        if membership is None:
+            raise GroupNotFound("Group not found")
+        now = self._clock()
+        query = (
+            select(Event)
+            .where(Event.group_id == group_id, Event.end_at > now)
+            .order_by(Event.start_at, Event.id)
+        )
+        return membership.group, list(self._db.scalars(query))
 
     def roles_for(self, user: User) -> dict[int, Role]:
         """The user's role in each of their groups, by group id."""

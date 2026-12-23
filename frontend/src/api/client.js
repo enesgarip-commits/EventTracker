@@ -164,6 +164,13 @@ export function setGroupMutedRequest(groupId, muted) {
   });
 }
 
+export function setGroupCalendarSyncRequest(groupId, calendarSync) {
+  return request(`/groups/${groupId}/membership`, {
+    method: 'PATCH',
+    body: JSON.stringify({ calendar_sync: calendarSync }),
+  });
+}
+
 export function leaveGroupRequest(groupId) {
   return request(`/groups/${groupId}/membership`, {
     method: 'DELETE',
@@ -184,11 +191,19 @@ export function getEventRequest(eventId) {
 
 // FR-21: saves the event's .ics file. A plain link cannot send the token.
 export async function downloadEventIcsRequest(eventId) {
-  const response = await send(`/events/${eventId}.ics`);
+  await downloadIcs(`/events/${eventId}.ics`, `event-${eventId}.ics`);
+}
+
+export async function downloadGroupIcsRequest(groupId) {
+  await downloadIcs(`/groups/${groupId}/events.ics`, `group-${groupId}.ics`);
+}
+
+async function downloadIcs(path, filename) {
+  const response = await send(path);
   const url = URL.createObjectURL(await response.blob());
   const link = document.createElement('a');
   link.href = url;
-  link.download = `event-${eventId}.ics`;
+  link.download = filename;
   link.click();
   // Safari still needs the URL for a moment after the click.
   setTimeout(() => URL.revokeObjectURL(url), 1000);
