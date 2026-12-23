@@ -1306,15 +1306,18 @@ a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 40px;
+  min-height: 44px;
   margin-top: 12px;
   padding: 0 14px;
   border: 1px solid var(--gray-200);
   border-radius: 999px;
+  background-color: transparent;
   color: var(--gray-700);
+  font-family: inherit;
   font-size: 0.88rem;
   font-weight: 600;
   text-decoration: none;
+  cursor: pointer;
 }
 
 .event-edit:hover {
@@ -1584,6 +1587,11 @@ a {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.event-card-actions .form-error {
+  flex-basis: 100%;
+  margin-bottom: 0;
 }
 
 .event-description {

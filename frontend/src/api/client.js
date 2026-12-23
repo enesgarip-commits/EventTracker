@@ -44,7 +44,8 @@ export function setSessionExpiredHandler(handler) {
   onSessionExpired = handler;
 }
 
-async function request(path, options = {}) {
+// Returns the response if it succeeded and throws a readable error if not.
+async function send(path, options = {}) {
   const token = getStoredToken();
   const headers = {
     'Content-Type': 'application/json',
@@ -59,10 +60,6 @@ async function request(path, options = {}) {
     headers,
   });
 
-  if (response.status === 204) {
-    return null;
-  }
-
   // The session expired or the token was revoked: log out, which sends the
   // user to the log-in page. A 401 without a token is a wrong password.
   if (response.status === 401 && token) {
@@ -70,8 +67,8 @@ async function request(path, options = {}) {
     onSessionExpired();
   }
 
-  const data = await response.json().catch(() => null);
   if (!response.ok) {
+    const data = await response.json().catch(() => null);
     const message = data?.detail
       ? formatErrorDetail(data.detail)
       : response.status >= 500
@@ -82,7 +79,15 @@ async function request(path, options = {}) {
     throw error;
   }
 
-  return data;
+  return response;
+}
+
+async function request(path, options) {
+  const response = await send(path, options);
+  if (response.status === 204) {
+    return null;
+  }
+  return response.json().catch(() => null);
 }
 
 export function loginRequest(email, password) {
@@ -175,6 +180,18 @@ export function listEventsRequest({ period, groupId }) {
 
 export function getEventRequest(eventId) {
   return request(`/events/${eventId}`);
+}
+
+// FR-21: saves the event's .ics file. A plain link cannot send the token.
+export async function downloadEventIcsRequest(eventId) {
+  const response = await send(`/events/${eventId}.ics`);
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `event-${eventId}.ics`;
+  link.click();
+  // Safari still needs the URL for a moment after the click.
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function createEventRequest(groupId, event) {
