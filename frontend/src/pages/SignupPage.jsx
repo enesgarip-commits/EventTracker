@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { LogoMark } from '../components/Icons';
 import { useAuth } from '../context/AuthContext';
 import { afterLoginPath } from '../utils/afterLogin';
+import { usePageTitle } from '../utils/usePageTitle';
 
 function validatePassword(password) {
   if (password.length < 8) {
@@ -15,6 +16,7 @@ function validatePassword(password) {
 }
 
 export default function SignupPage() {
+  usePageTitle('Sign up');
   const { signup } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -53,7 +55,7 @@ export default function SignupPage() {
         <span>EventTracker</span>
       </Link>
       <section className="auth-card" aria-labelledby="signup-heading">
-        <h1 id="signup-heading" className="auth-title">
+        <h1 id="signup-heading" tabIndex={-1} className="auth-title">
           Sign up
         </h1>
 

@@ -3,8 +3,10 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { LogoMark } from '../components/Icons';
 import { useAuth } from '../context/AuthContext';
 import { afterLoginPath } from '../utils/afterLogin';
+import { usePageTitle } from '../utils/usePageTitle';
 
 export default function LoginPage() {
+  usePageTitle('Log in');
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -35,7 +37,7 @@ export default function LoginPage() {
         <span>EventTracker</span>
       </Link>
       <section className="auth-card" aria-labelledby="login-heading">
-        <h1 id="login-heading" className="auth-title">
+        <h1 id="login-heading" tabIndex={-1} className="auth-title">
           Log in
         </h1>
 

@@ -5,6 +5,7 @@ import {
   Routes,
   useLocation,
 } from 'react-router-dom';
+import RouteFocus from './components/RouteFocus';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import AuthLandingPage from './pages/AuthLandingPage';
 import LoginPage from './pages/LoginPage';
@@ -95,6 +96,7 @@ export default function App() {
           {protectedRoute('/invite/:token', <InvitePage />)}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        <RouteFocus />
       </BrowserRouter>
     </AuthProvider>
   );

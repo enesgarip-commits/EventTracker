@@ -67,7 +67,12 @@ export default function GroupsPage() {
   useEffect(() => {
     if (!loading && location.hash) {
       const target = document.getElementById(location.hash.slice(1));
-      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const lessMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({
+        behavior: lessMotion.matches ? 'auto' : 'smooth',
+        block: 'start',
+      });
     }
   }, [loading, location.hash]);
 
@@ -159,6 +164,7 @@ export default function GroupsPage() {
 
       <section
         id="join-group"
+        tabIndex={-1}
         className="card action-card section-card"
         aria-labelledby="join-heading"
       >
@@ -200,6 +206,7 @@ export default function GroupsPage() {
 
       <section
         id="create-group"
+        tabIndex={-1}
         className="card action-card"
         aria-labelledby="create-heading"
       >
