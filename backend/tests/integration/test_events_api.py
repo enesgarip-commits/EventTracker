@@ -220,7 +220,38 @@ def test_list_shows_latest_change(client, ayse, mehmet, practice):
     assert change["changed_by"] == "Ayse"
 
 
+def test_a_later_title_edit_does_not_hide_the_move(client, ayse, mehmet, practice):
+    url = f"/events/{practice['id']}"
+    client.patch(url, json={"location": "Library", "reason": "Flood"}, headers=ayse)
+    client.patch(url, json={"title": "Blitz"}, headers=ayse)
+
+    [event] = client.get("/events", headers=mehmet).json()
+
+    assert event["latest_change"]["old_values"]["location"] == "Room 204"
+    assert event["latest_change"]["reason"] == "Flood"
+
+
 # ---------------- GET /events/{id} ----------------
+
+
+def test_history_shows_both_times_of_each_change(client, ayse, mehmet, practice):
+    url = f"/events/{practice['id']}"
+    start, new_start = parse(practice["start_at"]), parse(iso(25))
+    end, new_end = parse(practice["end_at"]), parse(iso(28))
+    client.patch(url, json={"start_at": new_start.isoformat()}, headers=ayse)
+    client.patch(url, json={"location": "Library"}, headers=ayse)
+    client.patch(url, json={"end_at": new_end.isoformat()}, headers=ayse)
+
+    first, second, third = client.get(url, headers=mehmet).json()["history"]
+
+    def times(values):
+        return [parse(values[name]).replace(tzinfo=UTC) for name in ("start_at", "end_at")]
+
+    assert times(first["old_values"]) == [start, end]
+    assert times(first["new_values"]) == [new_start, end]
+    assert "start_at" not in second["new_values"]
+    assert times(third["old_values"]) == [new_start, end]
+    assert times(third["new_values"]) == [new_start, new_end]
 
 
 def test_member_reads_event_with_history(client, ayse, mehmet, practice):

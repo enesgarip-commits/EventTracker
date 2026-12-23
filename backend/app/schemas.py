@@ -153,14 +153,45 @@ class ChangeOut(BaseModel):
     changed_by: str | None
 
     @classmethod
-    def from_change(cls, change: EventChange) -> "ChangeOut":
+    def from_change(
+        cls, change: EventChange, old_values: dict, new_values: dict
+    ) -> "ChangeOut":
         return cls(
-            old_values=change.old_values,
-            new_values=change.new_values,
+            old_values=old_values,
+            new_values=new_values,
             reason=change.reason,
             changed_at=_as_utc(change.changed_at),
             changed_by=change.changed_by.name if change.changed_by else None,
         )
+
+
+def _history(event: Event) -> list[ChangeOut]:
+    """The event's changes, oldest first.
+
+    A stored change has only the values that changed. When it moved one of the
+    two times, the other one is added, so the app can show the whole time range
+    of that moment. It is found by walking back from the event's current times.
+    """
+    times = {name: getattr(event, name).isoformat() for name in ("start_at", "end_at")}
+    history = []
+    for change in reversed(event.history):
+        old_values, new_values = change.old_values, change.new_values
+        if times.keys() & new_values.keys():
+            new_values = times | new_values
+            times = {name: old_values.get(name, times[name]) for name in times}
+            old_values = times | old_values
+        history.append(ChangeOut.from_change(change, old_values, new_values))
+    return history[::-1]
+
+
+def _latest_change(event: Event) -> ChangeOut | None:
+    """FR-20: the last change members must know about. A later edit of only the
+    title or the description does not hide it."""
+    changes = list(zip(event.history, _history(event), strict=True))
+    for change, shown in reversed(changes):
+        if change.is_notifiable():
+            return shown
+    return changes[-1][1] if changes else None
 
 
 class EventOut(BaseModel):
@@ -198,7 +229,7 @@ class EventOut(BaseModel):
             end_at=_as_utc(event.end_at),
             status=event.status,
             sequence=event.sequence,
-            latest_change=ChangeOut.from_change(event.history[-1]) if event.history else None,
+            latest_change=_latest_change(event),
             can_edit=can_edit,
             members_to_notify=members_to_notify if can_edit else None,
         )
@@ -215,7 +246,7 @@ class EventDetailOut(EventOut):
         return cls(
             **base.model_dump(exclude={"latest_change"}),
             latest_change=base.latest_change,
-            history=[ChangeOut.from_change(change) for change in event.history],
+            history=_history(event),
         )
 
 

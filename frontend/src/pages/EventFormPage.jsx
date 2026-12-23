@@ -18,6 +18,7 @@ import StatusMessage from '../components/StatusMessage';
 import {
   STATUS_LABELS,
   changesFrom,
+  detailsFrom,
   emptyFields,
   eventFromFields,
   fieldsFromEvent,
@@ -245,13 +246,30 @@ function EditEvent({ eventId }) {
   const changes = changesFrom(event, fields, timesTouched);
   const suggested = suggestedStatus(event, changes);
   const newStatus = statusChoice || suggested;
-  const nothingToSave =
+  const unchanged =
     Object.keys(changes).length === 0 && newStatus === event.status;
+  // FR-17: later events can still differ from this one, for example after
+  // only this week was moved.
+  const copying = unchanged && scope === 'THIS_AND_FUTURE';
+  const nothingToSave = unchanged && !copying;
   // FR-22: title/description-only edits do not notify members.
   const willNotify =
     Boolean(changes.start_at || changes.end_at || changes.location) ||
     newStatus !== event.status;
   const notify = event.members_to_notify;
+
+  // What saving does, shown above the button and read out by screen readers.
+  function saveNote() {
+    if (copying) {
+      return "The later events will get this event's title, place and description. Members are notified if a place or status changes.";
+    }
+    if (nothingToSave) {
+      return '';
+    }
+    return willNotify
+      ? `Saving will notify ${notify} ${notify === 1 ? 'member' : 'members'}.`
+      : 'Title and description edits do not notify members.';
+  }
 
   function handleChange(name, value) {
     setFields((f) => ({ ...f, [name]: value }));
@@ -266,7 +284,7 @@ function EditEvent({ eventId }) {
     setSubmitting(true);
     try {
       await updateEventRequest(event.id, {
-        ...changes,
+        ...(copying ? detailsFrom(fields) : changes),
         ...(statusChoice && { status: statusChoice }),
         scope,
         ...(reason.trim() && { reason: reason.trim() }),
@@ -318,11 +336,10 @@ function EditEvent({ eventId }) {
             placeholder="e.g. The room is taken"
           />
         </label>
-        <StatusMessage className={willNotify ? 'notify-note' : 'events-empty'}>
-          {!nothingToSave &&
-            (willNotify
-              ? `Saving will notify ${notify} ${notify === 1 ? 'member' : 'members'}.`
-              : 'Title and description edits do not notify members.')}
+        <StatusMessage
+          className={willNotify || copying ? 'notify-note' : 'events-empty'}
+        >
+          {saveNote()}
         </StatusMessage>
         <div className="form-actions">
           <ActionButton

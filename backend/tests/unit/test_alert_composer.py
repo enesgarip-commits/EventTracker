@@ -346,6 +346,16 @@ def test_new_event_email_has_details_link_and_ics_attachment(practice, mehmet):
     assert entry["ATTENDEE"] == "mailto:mehmet@uni.edu"
 
 
+def test_new_weekly_series_email_leaves_out_canceled_weeks(events, ayse, weekly, mehmet):
+    events.cancel(ayse, weekly[0].id)
+    composer = AlertComposer(IcsBuilder("alerts@uni.edu"), "http://192.168.1.20:5173", lambda: NOW)
+
+    message = composer.compose(weekly[0], None, mehmet, Channel.EMAIL)
+
+    assert [uid for uid, _, _ in invites(message)] == [e.uid for e in weekly[1:]]
+    assert f"/events/{weekly[1].id}" in message.text
+
+
 def test_new_weekly_series_email_attaches_all_occurrences(weekly, mehmet):
     composer = AlertComposer(IcsBuilder("alerts@uni.edu"), "http://192.168.1.20:5173", lambda: NOW)
 

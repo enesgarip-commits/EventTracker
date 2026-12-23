@@ -57,9 +57,9 @@ class AlertComposer:
     ) -> AlertMessage:
         """The alert about `change` (or a new event when `change` is None)
         for one member on one channel."""
-        link = f"{self._app_url}/events/{event.id}"
         if change is None:
-            return self._compose_new_event(event, recipient, link)
+            return self._compose_new_event(event, recipient)
+        link = f"{self._app_url}/events/{event.id}"
         word = _change_word(event, change)
         headline = f"{word}: {_shorten(event.title, MAX_TITLE)}"
         details = _short_details(event, change)
@@ -82,15 +82,23 @@ class AlertComposer:
             ics=files,
         )
 
-    def _compose_new_event(self, event: Event, recipient: User, link: str) -> AlertMessage:
-        """Calendar-sync email with .ics attachment(s) for a newly created event."""
+    def _compose_new_event(self, event: Event, recipient: User) -> AlertMessage:
+        """Calendar-sync email with .ics attachment(s) for a newly created event.
+        It leaves out weeks of a series that were canceled before it was sent."""
+        now = self._clock()
+        occurrences = event.open_occurrences()
+        events = [other for other in occurrences if other.is_visible(now)] or [event]
+        event = events[0]
+        link = f"{self._app_url}/events/{event.id}"
         headline = f"New event: {_shorten(event.title, MAX_TITLE)}"
         prefix = "weekly from " if event.series is not None else ""
         details = f"{prefix}{_local_time(event.start_at)}, {_one_line(event.location)}"
         full = f"{headline} ({details})"
         subject = full if len(full) <= MAX_SUBJECT else headline
 
-        files = self._new_event_calendar_files(event, recipient)
+        files = tuple(
+            self._ics.build(item, CalendarMethod.REQUEST, recipient) for item in events
+        )
         title = f"New event: {event.title}"
         rows = _new_event_rows(event)
         intro = (
@@ -105,17 +113,6 @@ class AlertComposer:
             text=_as_text(title, intro, rows, notes, link),
             html=_as_html(title, intro, rows, notes, link),
             ics=files,
-        )
-
-    def _new_event_calendar_files(self, event: Event, recipient: User) -> tuple[bytes, ...]:
-        events = [event]
-        if event.series is not None:
-            now = self._clock()
-            events = [
-                other for other in event.series.occurrences if other.is_visible(now)
-            ] or [event]
-        return tuple(
-            self._ics.build(item, CalendarMethod.REQUEST, recipient) for item in events
         )
 
     def _calendar_files(

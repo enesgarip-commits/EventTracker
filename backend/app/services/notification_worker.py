@@ -193,8 +193,11 @@ class NotificationWorker:
 
 def _still_wanted(job: NotificationJob) -> bool:
     """False if the member left or muted the group, opted out of SMS (FR-3),
-    or turned off calendar sync for a new-event invite after the job was queued."""
+    or turned off calendar sync for a new-event invite after the job was queued.
+    An invite is not wanted either once the event, or its whole series, is canceled."""
     if job.channel == Channel.SMS and not job.recipient.phone:
+        return False
+    if job.change_id is None and not job.event.open_occurrences():
         return False
     return any(
         membership.group_id == job.event.group_id

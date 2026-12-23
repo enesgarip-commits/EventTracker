@@ -208,6 +208,42 @@ test('canceling one week leaves the other weeks alone', async ({
   await expect(cards.nth(2)).toContainText('On Time');
 });
 
+test('one moved week can be copied to all later weeks', async ({
+  club,
+  organizerPage,
+  studentPage,
+}) => {
+  await club.addEvent({
+    title: 'Weekly lecture',
+    repeat_weekly_until: dateIn(16),
+  });
+  await organizerPage.reload();
+  const edit = async () => {
+    await eventCard(organizerPage, 'Weekly lecture')
+      .getByRole('link', { name: 'Edit or cancel' })
+      .click();
+  };
+  const save = organizerPage.getByRole('button', { name: 'Save changes' });
+
+  await edit();
+  await organizerPage.getByLabel('Location').fill('Hall A');
+  await save.click();
+  await edit();
+  await expect(save).toBeDisabled();
+  await organizerPage.getByLabel('This and all future events').check();
+  await save.click();
+  await expect(
+    organizerPage.getByRole('heading', { name: 'My Events' })
+  ).toBeVisible();
+
+  await studentPage.getByLabel('Period').selectOption('1 month');
+  const cards = eventCard(studentPage, 'Weekly lecture');
+  await expect(cards).toHaveCount(3);
+  for (const card of await cards.all()) {
+    await expect(card).toContainText('Room 204→Hall A');
+  }
+});
+
 test('a student cannot change events', async ({ club, studentPage }) => {
   const event = await club.addEvent();
   await studentPage.reload();

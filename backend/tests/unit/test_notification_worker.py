@@ -22,6 +22,7 @@ from app.models import (
     DeliveryLog,
     Event,
     EventChange,
+    EventStatus,
     Group,
     JobStatus,
     Membership,
@@ -528,6 +529,40 @@ def test_new_event_calendar_sync_job_skipped_when_sync_turned_off(sessions, make
             location="Room 204",
             start_at=NOW + timedelta(hours=24),
             end_at=NOW + timedelta(hours=26),
+        )
+        db.add(event)
+        db.flush()
+        db.add(
+            NotificationJob(
+                event_id=event.id,
+                change_id=None,
+                recipient_id=user.id,
+                channel=Channel.EMAIL,
+                next_attempt_at=NOW,
+            )
+        )
+        db.commit()
+
+    notifier = FakeNotifier()
+    worker = make_worker(notifier)
+
+    assert worker.run_round() == 1
+    assert statuses(sessions) == [JobStatus.SKIPPED]
+    assert notifier.sent_to == []
+
+
+def test_new_event_calendar_sync_job_skipped_when_event_is_canceled(sessions, make_worker):
+    with sessions() as db:
+        group = Group(name="Chess Club")
+        user = User(name="Mehmet", email="mehmet@uni.edu", password_hash="x")
+        db.add(Membership(user=user, group=group, calendar_sync=True))
+        event = Event(
+            group=group,
+            title="Practice",
+            location="Room 204",
+            start_at=NOW + timedelta(hours=24),
+            end_at=NOW + timedelta(hours=26),
+            status=EventStatus.CANCELED,
         )
         db.add(event)
         db.flush()
