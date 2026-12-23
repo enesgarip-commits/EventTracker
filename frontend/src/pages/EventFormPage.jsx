@@ -74,6 +74,16 @@ function EventFields({ fields, onChange }) {
           {error}
         </p>
       )}
+      {(error || fields.endsNextDay) && (
+        <label className="checkbox-field">
+          <input
+            type="checkbox"
+            checked={fields.endsNextDay}
+            onChange={(e) => onChange('endsNextDay', e.target.checked)}
+          />
+          <span>Ends the next day</span>
+        </label>
+      )}
       <label className="field">
         <span>Location</span>
         <input required maxLength={200} {...bind('location')} />
@@ -245,7 +255,7 @@ function EditEvent({ eventId }) {
 
   function handleChange(name, value) {
     setFields((f) => ({ ...f, [name]: value }));
-    if (['date', 'startTime', 'endTime'].includes(name)) {
+    if (['date', 'startTime', 'endTime', 'endsNextDay'].includes(name)) {
       setTimesTouched(true);
     }
   }
