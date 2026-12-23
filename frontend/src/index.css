@@ -71,6 +71,21 @@ a {
   outline: none;
 }
 
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* An empty message must not take up a gap in a form. */
+[role='status']:empty {
+  position: absolute;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

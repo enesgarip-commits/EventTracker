@@ -14,6 +14,7 @@ import {
 } from '../api/client';
 import ActionButton from '../components/ActionButton';
 import AppHeader from '../components/AppHeader';
+import StatusMessage from '../components/StatusMessage';
 import {
   STATUS_LABELS,
   changesFrom,
@@ -63,7 +64,7 @@ function EventFields({ fields, onChange }) {
             type="time"
             required
             aria-invalid={Boolean(error)}
-            aria-describedby="time-error"
+            aria-describedby={error ? 'time-error' : undefined}
             {...bind('endTime')}
           />
         </label>
@@ -300,16 +301,12 @@ function EditEvent({ eventId }) {
             placeholder="e.g. The room is taken"
           />
         </label>
-        {!nothingToSave && willNotify && (
-          <p className="notify-note" role="status">
-            Saving will notify {notify} {notify === 1 ? 'member' : 'members'}.
-          </p>
-        )}
-        {!nothingToSave && !willNotify && (
-          <p className="events-empty" role="status">
-            Title and description edits do not notify members.
-          </p>
-        )}
+        <StatusMessage className={willNotify ? 'notify-note' : 'events-empty'}>
+          {!nothingToSave &&
+            (willNotify
+              ? `Saving will notify ${notify} ${notify === 1 ? 'member' : 'members'}.`
+              : 'Title and description edits do not notify members.')}
+        </StatusMessage>
         <div className="form-actions">
           <ActionButton
             type="submit"
@@ -443,12 +440,14 @@ function WeeklyRepeat({ fields, repeat, onChange }) {
               required
               min={fields.date || undefined}
               max={fields.date ? lastWeeklyDate(fields.date) : undefined}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? 'repeat-error' : undefined}
               value={repeat.until}
               onChange={(e) => onChange({ ...repeat, until: e.target.value })}
             />
           </label>
           {error ? (
-            <p className="field-error" role="alert">
+            <p id="repeat-error" className="field-error" role="alert">
               {error}
             </p>
           ) : (

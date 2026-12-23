@@ -189,21 +189,23 @@ export default function MyEventsPage() {
             />
           </div>
 
-          {events === null && !error && (
-            <p className="events-empty">Loading…</p>
-          )}
-          {events !== null && selectedGroupIds.length === 0 && (
-            <div className="card empty-state empty-centered">
-              <p className="empty-title">No groups selected</p>
-              <p>Choose at least one group above to see its events.</p>
-            </div>
-          )}
-          {visibleEvents?.length === 0 && selectedGroupIds.length > 0 && (
-            <div className="card empty-state empty-centered">
-              <p className="empty-title">No upcoming events</p>
-              <p>Nothing is planned in this period. Try a longer period.</p>
-            </div>
-          )}
+          <div role="status">
+            {events === null && !error && (
+              <p className="events-empty">Loading…</p>
+            )}
+            {events !== null && selectedGroupIds.length === 0 && (
+              <div className="card empty-state empty-centered">
+                <p className="empty-title">No groups selected</p>
+                <p>Choose at least one group above to see its events.</p>
+              </div>
+            )}
+            {visibleEvents?.length === 0 && selectedGroupIds.length > 0 && (
+              <div className="card empty-state empty-centered">
+                <p className="empty-title">No upcoming events</p>
+                <p>Nothing is planned in this period. Try a longer period.</p>
+              </div>
+            )}
+          </div>
           {visibleEvents &&
             visibleEvents.length > 0 &&
             groupByDay(visibleEvents).map((section, index, sections) => {
@@ -217,7 +219,7 @@ export default function MyEventsPage() {
               return (
                 <div key={section.day.getTime()}>
                   {isNewWeek && (
-                    <div className="week-divider" role="separator">
+                    <div className="week-divider">
                       <span>{weekTitle}</span>
                     </div>
                   )}
@@ -305,12 +307,13 @@ function GroupFilterMenu({
         ref={triggerRef}
         type="button"
         className="group-filter-trigger"
-        aria-labelledby="group-filter-label"
+        aria-labelledby="group-filter-label group-filter-summary"
         aria-expanded={open}
-        aria-haspopup="true"
         onClick={() => setOpen((v) => !v)}
       >
-        <span className="group-filter-summary">{summary}</span>
+        <span id="group-filter-summary" className="group-filter-summary">
+          {summary}
+        </span>
         <ChevronDownIcon size={18} />
       </button>
 
@@ -395,7 +398,9 @@ function EventCard({ event, day }) {
           {oldTimeRange ? (
             <span className="changed-value">
               <del className="old-value">{oldTimeRange}</del>
-              <span aria-hidden="true">→</span>
+              <span role="img" aria-label="changed to">
+                →
+              </span>
               <strong>{currentTimeRange}</strong>
             </span>
           ) : (
@@ -413,7 +418,9 @@ function EventCard({ event, day }) {
           {oldLocation ? (
             <span className="changed-value">
               <del className="old-value">{oldLocation}</del>
-              <span aria-hidden="true">→</span>
+              <span role="img" aria-label="changed to">
+                →
+              </span>
               <strong>{event.location}</strong>
             </span>
           ) : (

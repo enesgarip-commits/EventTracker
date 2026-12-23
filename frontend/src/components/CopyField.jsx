@@ -70,11 +70,15 @@ export default function CopyField({ label, value }) {
           ref={buttonRef}
           type="button"
           className="btn-secondary"
+          aria-label={copied ? undefined : `Copy ${label.toLowerCase()}`}
           onClick={handleCopy}
         >
           {copied ? 'Copied!' : 'Copy'}
         </button>
       </div>
+      <p role="status" className="visually-hidden">
+        {copied && `${label} copied`}
+      </p>
     </div>
   );
 }

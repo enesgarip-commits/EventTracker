@@ -7,6 +7,7 @@ import {
 } from '../api/client';
 import ActionButton from '../components/ActionButton';
 import AppHeader from '../components/AppHeader';
+import StatusMessage from '../components/StatusMessage';
 import { useAuth } from '../context/AuthContext';
 import { usePanelFocus } from '../utils/usePanelFocus';
 
@@ -192,11 +193,7 @@ export default function ProfilePage() {
                 {nameError}
               </p>
             )}
-            {nameNotice && (
-              <p className="form-success" role="status">
-                {nameNotice}
-              </p>
-            )}
+            <StatusMessage>{nameNotice}</StatusMessage>
             <form onSubmit={handleSaveName} className="inline-form">
               <label className="field inline-field">
                 <span>Name</span>
@@ -248,11 +245,9 @@ export default function ProfilePage() {
                 {smsError}
               </p>
             )}
-            {smsNotice && (
-              <p className="form-success group-feedback" role="status">
-                {smsNotice}
-              </p>
-            )}
+            <StatusMessage className="form-success group-feedback">
+              {smsNotice}
+            </StatusMessage>
 
             {smsOn && user?.phone && !editingPhone && (
               <div className="saved-phone-row">

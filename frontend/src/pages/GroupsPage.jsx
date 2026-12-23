@@ -20,6 +20,7 @@ import {
   PlusIcon,
   RefreshIcon,
 } from '../components/Icons';
+import StatusMessage from '../components/StatusMessage';
 import { useAuth } from '../context/AuthContext';
 import { inviteLink } from '../utils/inviteLink';
 import { usePanelFocus } from '../utils/usePanelFocus';
@@ -210,11 +211,13 @@ export default function GroupsPage() {
             {joinError}
           </p>
         )}
-        {joined && (
-          <p className="form-success action-card-feedback" role="status">
-            You joined <strong>{joined.name}</strong>.
-          </p>
-        )}
+        <StatusMessage className="form-success action-card-feedback">
+          {joined && (
+            <>
+              You joined <strong>{joined.name}</strong>.
+            </>
+          )}
+        </StatusMessage>
       </section>
 
       <section
@@ -249,19 +252,25 @@ export default function GroupsPage() {
             {createError}
           </p>
         )}
-        {created && (
-          <div className="form-success action-card-feedback" role="status">
-            <p>
-              <strong>{created.name}</strong> is ready. Share the passcode or
-              the invite link with your members.
-            </p>
-            <CopyField label="Passcode" value={created.passcode} />
-            <CopyField
-              label="Invite link"
-              value={inviteLink(created.invite_token)}
-            />
-          </div>
-        )}
+        <div className={created ? 'form-success action-card-feedback' : ''}>
+          <StatusMessage className="">
+            {created && (
+              <>
+                <strong>{created.name}</strong> is ready. Share the passcode or
+                the invite link with your members.
+              </>
+            )}
+          </StatusMessage>
+          {created && (
+            <>
+              <CopyField label="Passcode" value={created.passcode} />
+              <CopyField
+                label="Invite link"
+                value={inviteLink(created.invite_token)}
+              />
+            </>
+          )}
+        </div>
       </section>
     </main>
   );
@@ -404,7 +413,6 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
         <ActionButton
           type="button"
           className={`mute-toggle${group.muted ? ' mute-toggle-muted' : ''}`}
-          aria-pressed={group.muted}
           title={
             group.muted ? 'Click to unmute alerts' : 'Click to mute alerts'
           }
@@ -594,11 +602,9 @@ function GroupCard({ group, currentUserId, onUpdated, onLeft }) {
           {error}
         </p>
       )}
-      {notice && (
-        <p className="form-success group-feedback" role="status">
-          {notice}
-        </p>
-      )}
+      <StatusMessage className="form-success group-feedback">
+        {notice}
+      </StatusMessage>
     </li>
   );
 }
