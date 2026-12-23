@@ -121,6 +121,7 @@ uvicorn app.main:app --port 8000
 - `--reload` watches the files and restarts the server on every change. Leave it out for a demo or a load test.
 - `--reload` and `--workers` don't combine. Uvicorn ignores `--workers` when reloading is on.
 - Don't add `--workers` while the app uses SQLite. bcrypt runs outside Python's GIL, so one process already hashes passwords on every CPU core. In the 50-user load test on Windows, `--workers 4` didn't make login faster, but it made the slowest sign-ups slower (p95 1300 ms instead of 320 to 330 ms). It also crashes some workers at start-up when the database is new, because each worker creates the tables at the same time. See issue #45.
+- Run only one server per database. Each server sends the queued alerts, so with two servers members get every alert twice.
 
 Run the load test from a second terminal while the server is running:
 ```bash
