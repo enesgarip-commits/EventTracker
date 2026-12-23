@@ -307,9 +307,24 @@ class NotificationJob(Base):
     next_attempt_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     last_error: Mapped[str | None] = mapped_column(Text, default=None)
 
+    event: Mapped[Event] = relationship()
+    change: Mapped[EventChange] = relationship()
+    recipient: Mapped[User] = relationship()
     logs: Mapped[list["DeliveryLog"]] = relationship(
         back_populates="job", cascade="all, delete-orphan"
     )
+
+    def mark_sent(self) -> None:
+        self.status = JobStatus.SENT
+
+    def mark_retry(self, error: str | None, at: datetime) -> None:
+        self.status = JobStatus.RETRY_WAIT
+        self.last_error = error
+        self.next_attempt_at = at
+
+    def mark_failed(self, error: str | None) -> None:
+        self.status = JobStatus.FAILED
+        self.last_error = error
 
 
 class DeliveryLog(Base):
