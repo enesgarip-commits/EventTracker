@@ -13,7 +13,6 @@ import MyEventsPage from './pages/MyEventsPage';
 import EventDetailPage from './pages/EventDetailPage';
 import EventFormPage from './pages/EventFormPage';
 import GroupsPage from './pages/GroupsPage';
-import JoinGroupPage from './pages/JoinGroupPage';
 import InvitePage from './pages/InvitePage';
 import { afterLoginPath } from './utils/afterLogin';
 
@@ -87,7 +86,10 @@ export default function App() {
           {protectedRoute('/events/:eventId', <EventDetailPage />)}
           {protectedRoute('/events/:eventId/edit', <EventFormPage />)}
           {protectedRoute('/groups', <GroupsPage />)}
-          {protectedRoute('/join', <JoinGroupPage />)}
+          <Route
+            path="/join"
+            element={<Navigate to="/groups#join-group" replace />}
+          />
           {protectedRoute('/invite/:token', <InvitePage />)}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
