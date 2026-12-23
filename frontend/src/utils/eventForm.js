@@ -52,12 +52,18 @@ function toInstant(date, time) {
   return new Date(`${date}T${time}`).toISOString();
 }
 
-// The full event, for creating one.
-export function eventFromFields(fields) {
+export function detailsFrom(fields) {
   return {
     title: fields.title.trim(),
     location: fields.location.trim(),
     description: fields.description.trim() || null,
+  };
+}
+
+// The full event, for creating one.
+export function eventFromFields(fields) {
+  return {
+    ...detailsFrom(fields),
     start_at: toInstant(fields.date, fields.startTime),
     end_at: toInstant(fields.date, fields.endTime),
   };

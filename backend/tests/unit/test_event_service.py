@@ -465,6 +465,17 @@ def test_all_future_cannot_end_a_shorter_week_before_it_starts(events, ayse, che
     assert first.history == third.history == []
 
 
+def test_all_future_copies_a_place_this_event_already_has(events, ayse, chess):
+    first, second, third = weekly(events, ayse, chess, weeks=2)
+    events.edit(ayse, second.id, {"location": "Hall A"})
+
+    events.edit(ayse, second.id, {"location": "Hall A"}, scope=ChangeScope.THIS_AND_FUTURE)
+
+    assert [o.location for o in (first, second, third)] == ["Room 204", "Hall A", "Hall A"]
+    assert third.status == EventStatus.MOVED
+    assert len(second.history) == 1  # nothing changed there the second time
+
+
 def test_all_future_keeps_each_occurrence_status_when_only_title_changes(
     events, ayse, chess
 ):

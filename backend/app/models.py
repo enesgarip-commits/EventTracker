@@ -244,6 +244,11 @@ class Event(Base):
         now = now or utcnow()
         return now <= self.start_at <= now + timedelta(hours=hours)
 
+    def open_occurrences(self) -> list["Event"]:
+        """The events of its series, or only itself, that are not canceled."""
+        events = self.series.occurrences if self.series is not None else [self]
+        return [event for event in events if event.status != EventStatus.CANCELED]
+
     def is_visible(self, now: datetime | None = None) -> bool:
         """FR-15: events (cancelled ones too) stay visible until their end."""
         now = now or utcnow()

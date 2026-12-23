@@ -211,8 +211,9 @@ class EventService:
         records nothing.
 
         With THIS_AND_FUTURE the later open occurrences of the series change
-        too: they get the same title, place and description, and their times
-        move by the same amount, so they stay a week apart.
+        too: they get the title, place and description in `changes`, even where
+        this event already has them, and their times move by the same amount,
+        so they stay a week apart.
         """
         event = self._require_open_event(user, event_id)
         if status == EventStatus.CANCELED:
@@ -224,7 +225,7 @@ class EventService:
                 changed.get("start_at", event.start_at), changed.get("end_at", event.end_at)
             )
         shifts = {name: changed[name] - getattr(event, name) for name in TIME_FIELDS if name in changed}
-        same_values = {name: value for name, value in changed.items() if name not in TIME_FIELDS}
+        same_values = {name: value for name, value in changes.items() if name not in TIME_FIELDS}
 
         targets = self._in_scope(event, scope)
         if shifts:
