@@ -37,7 +37,7 @@ def test_every_group_has_an_organizer(summary):
 
 def test_muted_member_gets_no_alerts(db, summary):
     chess = db.query(Group).filter_by(name="Chess Club").one()
-    zeynep = db.query(User).filter_by(email="zeynep@demo.edu").one()
+    zeynep = db.query(User).filter_by(email="zeynep@example.com").one()
 
     membership = db.query(Membership).filter_by(user=zeynep, group=chess).one()
     assert membership.muted and membership.role == Role.MEMBER
@@ -96,7 +96,7 @@ def test_demo_user_can_log_in_through_the_api(client, db):
     seed(db)
 
     response = client.post(
-        "/auth/login", json={"email": "ayse@demo.edu", "password": DEMO_PASSWORD}
+        "/auth/login", json={"email": "ayse@example.com", "password": DEMO_PASSWORD}
     )
     assert response.status_code == 200
     token = response.json()["access_token"]
