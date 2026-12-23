@@ -89,6 +89,38 @@ test('a student sees what changed and why', async ({
   await expect(card).toContainText('Olivia Organizer');
 });
 
+test('a slow answer from the server does not erase typed changes', async ({
+  club,
+  organizerPage,
+}) => {
+  const event = await club.addEvent();
+  // In development React loads the event twice. Hold back the first answer
+  // until the organizer has typed something.
+  let sendFirstAnswer;
+  const typed = new Promise((resolve) => (sendFirstAnswer = resolve));
+  let requests = 0;
+  await organizerPage.route(`**/api/events/${event.id}`, async (route) => {
+    requests += 1;
+    if (requests === 1) {
+      await typed;
+    }
+    await route.continue();
+  });
+
+  await organizerPage.goto(`/events/${event.id}/edit`);
+  await organizerPage.getByLabel('Location').fill('Room 101');
+  const firstAnswer = organizerPage.waitForResponse(
+    `**/api/events/${event.id}`
+  );
+  sendFirstAnswer();
+  await (await firstAnswer).finished();
+
+  await expect(
+    organizerPage.getByText('Saving will notify 2 members.')
+  ).toBeVisible();
+  await expect(organizerPage.getByLabel('Location')).toHaveValue('Room 101');
+});
+
 test('a canceled event stays in the list, crossed out', async ({
   club,
   organizerPage,

@@ -17,7 +17,7 @@ test('a student joins with the passcode the organizer sees', async ({
   await page.getByRole('link', { name: 'Groups', exact: true }).click();
   await page.getByLabel('Group name').fill('Chess Club');
   await page.getByRole('button', { name: 'Create', exact: true }).click();
-  const created = page.getByRole('status');
+  const created = page.getByRole('region', { name: 'Create a group' });
   await expect(created).toContainText('Chess Club is ready');
   const passcode = await created.getByText(/^[A-Z0-9]{6}$/).textContent();
 
@@ -27,9 +27,9 @@ test('a student joins with the passcode the organizer sees', async ({
   await studentPage.getByLabel('Passcode').fill(passcode.toLowerCase());
   await studentPage.getByRole('button', { name: 'Join', exact: true }).click();
 
-  await expect(studentPage.getByRole('status')).toHaveText(
-    'You joined Chess Club.'
-  );
+  await expect(
+    studentPage.getByRole('region', { name: 'Join a group' })
+  ).toContainText('You joined Chess Club.');
 });
 
 test('a wrong passcode shows an error', async ({ page, request }) => {
@@ -52,9 +52,9 @@ test('an invite link still works after logging in first', async ({
 
   await page.goto(`/invite/${group.invite_token}`);
   await fillLogin(page, student);
-  await expect(page.getByRole('status')).toContainText(
-    'You are now a member of Chess Club'
-  );
+  await expect(
+    page.getByText('You are now a member of Chess Club')
+  ).toBeVisible();
 
   await page.getByRole('link', { name: 'My Events' }).click();
   await expect(eventCard(page, 'Chess practice')).toBeVisible();
