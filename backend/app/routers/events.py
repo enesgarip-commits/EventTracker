@@ -1,10 +1,10 @@
 """EventRouter: /events endpoints (SDD CD-2). Holds no business rules itself;
 it translates HTTP <-> EventService calls and service errors -> status codes."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 
-from app.dependencies import current_user, get_event_service
-from app.models import Event, User
+from app.dependencies import current_user, get_event_service, get_ics_builder
+from app.models import Event, EventStatus, User
 from app.schemas import CancelIn, EventDetailOut, EventIn, EventOut, EventPatchIn
 from app.services.event_service import (
     EventClosed,
@@ -15,6 +15,7 @@ from app.services.event_service import (
     Period,
 )
 from app.services.group_service import GroupNotFound, NotOrganizer
+from app.services.ics_builder import CalendarMethod, IcsBuilder
 
 router = APIRouter(tags=["events"])
 
@@ -70,6 +71,28 @@ def list_my_events(
         notify = events.members_to_notify(event) if can_edit else None
         result.append(EventOut.from_event(event, can_edit, notify))
     return result
+
+
+# Must stay above /events/{event_id}, which also matches "/events/5.ics".
+@router.get("/events/{event_id}.ics", response_class=Response)
+def download_ics(
+    event_id: int,
+    user: User = Depends(current_user),
+    events: EventService = Depends(get_event_service),
+    ics: IcsBuilder = Depends(get_ics_builder),
+) -> Response:
+    """FR-21: "Add to calendar"."""
+    try:
+        event, _ = events.get_for(user, event_id)
+    except EventNotFound as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    canceled = event.status == EventStatus.CANCELED
+    method = CalendarMethod.CANCEL if canceled else CalendarMethod.REQUEST
+    return Response(
+        ics.build(event, method),
+        media_type=f"text/calendar; charset=utf-8; method={method.value}",
+        headers={"Content-Disposition": f'attachment; filename="event-{event.id}.ics"'},
+    )
 
 
 @router.get("/events/{event_id}", response_model=EventDetailOut)

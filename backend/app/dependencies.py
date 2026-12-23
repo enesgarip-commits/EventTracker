@@ -17,6 +17,7 @@ from app.security import InvalidToken, PasswordHasher, RateLimiter, TokenService
 from app.services.auth_service import AuthService
 from app.services.event_service import EventService
 from app.services.group_service import GroupService
+from app.services.ics_builder import IcsBuilder
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -52,6 +53,10 @@ def get_group_service(
 
 def get_event_service(db: Session = Depends(get_db)) -> EventService:
     return EventService(db)
+
+
+def get_ics_builder(settings: Settings = Depends(get_settings)) -> IcsBuilder:
+    return IcsBuilder(settings.mail_from)
 
 
 def current_user(
