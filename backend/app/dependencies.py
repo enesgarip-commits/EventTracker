@@ -68,10 +68,12 @@ def current_user(
     if credentials is None:
         raise unauthorized
     try:
-        user_id = tokens.decode(credentials.credentials)
+        claims = tokens.decode(credentials.credentials)
     except InvalidToken:
         raise unauthorized from None
-    user = db.get(User, user_id)
+    user = db.get(User, claims.user_id)
     if user is None:  # account was deleted after the token was issued
+        raise unauthorized
+    if user.created_at != claims.account_created_at:  # id reused by a newer account
         raise unauthorized
     return user

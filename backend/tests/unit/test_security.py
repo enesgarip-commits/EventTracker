@@ -2,11 +2,13 @@
 
 from datetime import UTC, datetime, timedelta
 
+import jwt
 import pytest
 
 from app.security import InvalidToken, PasswordHasher, RateLimiter, TokenService
 
 SECRET = "test-secret-key-that-is-at-least-32-bytes"
+CREATED_AT = datetime(2026, 12, 1, 10, 0, 0, 123456)
 
 
 # ---------------- PasswordHasher ----------------
@@ -33,23 +35,32 @@ def test_verify_returns_false_for_malformed_hash():
 # ---------------- TokenService ----------------
 
 
-def test_token_round_trip_returns_user_id():
+def test_token_round_trip_returns_user_id_and_exact_account_creation_time():
     tokens = TokenService(SECRET)
-    assert tokens.decode(tokens.create(42)) == 42
+    assert tokens.decode(tokens.create(42, CREATED_AT)) == (42, CREATED_AT)
+
+
+def test_token_without_account_creation_time_is_rejected():
+    # Tokens issued before the BUG-05 fix cannot prove which account they belong to.
+    now = datetime.now(UTC)
+    payload = {"sub": "42", "iat": now, "exp": now + timedelta(days=7)}
+    token = jwt.encode(payload, SECRET, algorithm=TokenService.ALGORITHM)
+    with pytest.raises(InvalidToken):
+        TokenService(SECRET).decode(token)
 
 
 def test_expired_token_is_rejected():
     # Arrange: a token issued 8 days ago with a 7-day lifetime
     tokens = TokenService(SECRET, ttl=timedelta(days=7))
     issued = datetime.now(UTC) - timedelta(days=8)
-    token = tokens.create(1, now=issued)
+    token = tokens.create(1, CREATED_AT, now=issued)
     # Act + Assert
     with pytest.raises(InvalidToken):
         tokens.decode(token)
 
 
 def test_token_signed_with_other_secret_is_rejected():
-    token = TokenService(SECRET + "-other").create(1)
+    token = TokenService(SECRET + "-other").create(1, CREATED_AT)
     with pytest.raises(InvalidToken):
         TokenService(SECRET).decode(token)
 
