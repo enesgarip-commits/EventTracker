@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import ActionButton from '../components/ActionButton';
 import { LogoMark } from '../components/Icons';
 import { useAuth } from '../context/AuthContext';
 import { afterLoginPath } from '../utils/afterLogin';
+import { usePageTitle } from '../utils/usePageTitle';
 
 function validatePassword(password) {
   if (password.length < 8) {
@@ -15,6 +17,7 @@ function validatePassword(password) {
 }
 
 export default function SignupPage() {
+  usePageTitle('Sign up');
   const { signup } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -53,7 +56,7 @@ export default function SignupPage() {
         <span>EventTracker</span>
       </Link>
       <section className="auth-card" aria-labelledby="signup-heading">
-        <h1 id="signup-heading" className="auth-title">
+        <h1 id="signup-heading" tabIndex={-1} className="auth-title">
           Sign up
         </h1>
 
@@ -102,18 +105,21 @@ export default function SignupPage() {
             />
           </label>
 
-          <button
+          <ActionButton
             type="submit"
             className="btn-primary btn-block"
-            disabled={submitting}
+            inactive={submitting}
           >
             {submitting ? 'Creating account…' : 'Sign up'}
-          </button>
+          </ActionButton>
         </form>
 
         <div className="auth-footer">
           <Link to="/login" state={location.state} className="text-link">
             Log in
+          </Link>
+          <Link to="/help" state={location.state} className="muted-link">
+            Help
           </Link>
           <Link to="/" className="muted-link">
             Back

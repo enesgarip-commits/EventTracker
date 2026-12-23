@@ -11,6 +11,7 @@
   --gray-100: #f1f5f9;
   --gray-200: #e2e8f0;
   --gray-300: #cbd5e1;
+  --gray-400: #7f8ea3;
   --gray-500: #64748b;
   --gray-600: #475569;
   --gray-700: #334155;
@@ -40,6 +41,8 @@
   background-color: var(--page-bg);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  /* Room for the sticky top bar when the browser scrolls to something. */
+  scroll-padding-top: 112px;
 }
 
 * {
@@ -51,6 +54,7 @@ body {
   min-height: 100vh;
   /* The full-width top bar must not cause sideways scrolling. */
   overflow-x: clip;
+  overflow-wrap: break-word;
 }
 
 a {
@@ -58,8 +62,36 @@ a {
 }
 
 :focus-visible {
+  outline: 3px solid var(--blue-600);
+  outline-offset: 2px;
+}
+
+/* Headings and questions that only a script moves the focus to. */
+[tabindex='-1']:focus-visible {
   outline: none;
-  box-shadow: var(--focus);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* An empty message must not take up a gap in a form. */
+[role='status']:empty {
+  position: absolute;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
 }
 
 .icon {
@@ -176,6 +208,16 @@ a {
   box-shadow: none;
 }
 
+[aria-disabled='true'] {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* Less faded, so the focus ring stays easy to see. */
+[aria-disabled='true']:focus-visible {
+  opacity: 0.8;
+}
+
 .btn-block {
   width: 100%;
 }
@@ -184,6 +226,8 @@ a {
 .muted-link {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: 44px;
   min-height: 44px;
   font-weight: 500;
   text-decoration: none;
@@ -327,6 +371,7 @@ a {
 .brand {
   display: inline-flex;
   align-items: center;
+  min-height: 48px;
   gap: 10px;
   color: var(--gray-900);
   font-size: 1.15rem;
@@ -385,7 +430,7 @@ a {
 .field select {
   min-height: 46px;
   padding: 10px 12px;
-  border: 1px solid var(--gray-300);
+  border: 1px solid var(--gray-400);
   border-radius: var(--radius-sm);
   background-color: #ffffff;
   color: var(--gray-900);
@@ -406,14 +451,12 @@ a {
 .field input:focus,
 .field textarea:focus,
 .field select:focus {
-  outline: none;
   border-color: var(--blue-600);
-  box-shadow: var(--focus);
 }
 
 .field input::placeholder,
 .field textarea::placeholder {
-  color: #94a3b8;
+  color: var(--gray-500);
 }
 
 .field textarea {
@@ -498,10 +541,6 @@ a {
   padding: 8px 16px 0;
 }
 
-.brand {
-  min-height: 48px;
-}
-
 .topbar-user {
   display: flex;
   align-items: center;
@@ -513,6 +552,8 @@ a {
 .account-link {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: 44px;
   min-height: 44px;
   max-width: 160px;
   padding: 6px 12px;
@@ -567,6 +608,8 @@ a {
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
+  /* The bar scrolls sideways if it must, which cuts off an outer ring. */
+  outline-offset: -3px;
 }
 
 .app-nav-link:hover {
@@ -580,6 +623,10 @@ a {
 
 /* Wider screens: everything on one row, the tabs as pills. */
 @media (min-width: 720px) {
+  :root {
+    scroll-padding-top: 84px;
+  }
+
   .topbar-inner {
     flex-wrap: nowrap;
     padding: 10px 24px;
@@ -592,7 +639,6 @@ a {
   }
 
   .app-nav-link {
-    min-height: 40px;
     border-bottom: none;
     border-radius: 999px;
   }
@@ -607,7 +653,6 @@ a {
 
   .account-link {
     max-width: 220px;
-    min-height: 40px;
   }
 }
 
@@ -653,11 +698,6 @@ a {
 
 .section-card {
   margin-top: 28px;
-  scroll-margin-top: 84px;
-}
-
-#create-group {
-  scroll-margin-top: 84px;
 }
 
 .action-card {
@@ -687,7 +727,7 @@ a {
   min-width: 0;
   min-height: 44px;
   padding: 10px 12px;
-  border: 1px solid #bfdbfe;
+  border: 1px solid var(--gray-400);
   border-radius: var(--radius-sm);
   background-color: #ffffff;
   color: var(--gray-900);
@@ -703,13 +743,11 @@ a {
 }
 
 .action-input:focus {
-  outline: none;
   border-color: var(--blue-600);
-  box-shadow: var(--focus);
 }
 
 .action-input::placeholder {
-  color: #94a3b8;
+  color: var(--gray-500);
   letter-spacing: normal;
   text-transform: none;
   font-family: inherit;
@@ -802,7 +840,7 @@ a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
+  min-height: 44px;
   padding: 5px 12px;
   border: 1px solid var(--gray-200);
   border-radius: 999px;
@@ -819,7 +857,7 @@ a {
     color 0.15s;
 }
 
-.mute-toggle:hover:not(:disabled) {
+.mute-toggle:hover {
   background-color: var(--gray-100);
   border-color: var(--gray-300);
 }
@@ -830,14 +868,10 @@ a {
   color: var(--amber);
 }
 
-.mute-toggle-muted:hover:not(:disabled) {
+.mute-toggle-muted:hover {
   background-color: #fde68a;
   border-color: #f59e0b;
-}
-
-.mute-toggle:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+  color: #92400e;
 }
 
 .group-footer {
@@ -900,9 +934,9 @@ a {
 }
 
 .calendar-sync-active {
-  border-color: var(--primary);
-  background-color: var(--primary-soft, #eff6ff);
-  color: var(--primary);
+  border-color: var(--blue-600);
+  background-color: var(--blue-50);
+  color: var(--blue-800);
 }
 
 .inline-confirm {
@@ -1069,6 +1103,7 @@ a {
 
 .group-filter {
   position: relative;
+  min-width: 0;
 }
 
 .group-filter-trigger {
@@ -1079,7 +1114,7 @@ a {
   width: 100%;
   min-height: 46px;
   padding: 10px 12px;
-  border: 1px solid var(--gray-300);
+  border: 1px solid var(--gray-400);
   border-radius: var(--radius-sm);
   background-color: #ffffff;
   color: var(--gray-900);
@@ -1127,12 +1162,13 @@ a {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  padding-bottom: 8px;
   margin-bottom: 6px;
   border-bottom: 1px solid var(--gray-100);
 }
 
 .group-filter-link {
+  min-width: 44px;
+  min-height: 44px;
   padding: 4px 6px;
   border: none;
   background: transparent;
@@ -1143,13 +1179,8 @@ a {
   cursor: pointer;
 }
 
-.group-filter-link:hover:not(:disabled) {
+.group-filter-link:hover {
   text-decoration: underline;
-}
-
-.group-filter-link:disabled {
-  color: var(--gray-300);
-  cursor: default;
 }
 
 .group-filter-list {
@@ -1162,6 +1193,7 @@ a {
 
 .group-filter-option {
   padding: 4px 4px;
+  overflow-wrap: anywhere;
   border-radius: 8px;
   font-size: 0.95rem;
   color: var(--gray-900);
@@ -1263,6 +1295,7 @@ a {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
+  overflow-wrap: anywhere;
 }
 
 .event-title {
@@ -1289,6 +1322,7 @@ a {
   list-style: none;
   color: var(--gray-600);
   font-size: 0.93rem;
+  overflow-wrap: anywhere;
 }
 
 .event-meta li {
@@ -1416,7 +1450,7 @@ a {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 40px;
+  min-height: 44px;
   font-weight: 500;
   cursor: pointer;
 }
@@ -1481,18 +1515,20 @@ a {
   padding: 0;
   border: none;
   border-radius: 999px;
-  background-color: var(--gray-300);
+  background-color: var(--gray-500);
   cursor: pointer;
   transition: background-color 0.15s;
 }
 
-.switch-control.switch-on {
-  background-color: var(--blue-600);
+/* The switch is 30px high; this makes the area to tap 44px. */
+.switch-control::before {
+  content: '';
+  position: absolute;
+  inset: -7px 0;
 }
 
-.switch-control:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+.switch-control.switch-on {
+  background-color: var(--blue-600);
 }
 
 .switch-thumb {
@@ -1650,9 +1686,43 @@ a {
   flex-direction: column;
   gap: 4px;
   font-size: 0.93rem;
+  overflow-wrap: anywhere;
 }
 
 .diff-label {
   color: var(--gray-600);
   font-weight: 600;
+}
+
+/* ---------------------------------------------------------------------------
+   Help page
+   ------------------------------------------------------------------------- */
+.help-section ul,
+.help-section p {
+  margin: 0;
+  color: var(--gray-700);
+}
+
+.help-section ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 20px;
+}
+
+.help-section .help-statuses {
+  margin-bottom: 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.help-statuses li {
+  display: grid;
+  grid-template-columns: 100px 1fr;
+  align-items: start;
+  gap: 10px;
+}
+
+.help-statuses .status-badge {
+  justify-self: start;
 }
