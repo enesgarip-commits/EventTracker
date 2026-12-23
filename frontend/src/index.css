@@ -507,12 +507,43 @@ a {
   align-items: center;
   gap: 8px;
   margin-left: auto;
+  min-width: 0;
 }
 
-.user-name {
-  display: none;
-  color: var(--gray-600);
+.account-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  max-width: 160px;
+  padding: 6px 12px;
+  border: 1px solid var(--gray-200);
+  border-radius: 999px;
+  background-color: var(--gray-50);
+  color: var(--gray-900);
   font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+
+.account-link:hover {
+  background-color: var(--gray-100);
+  border-color: var(--gray-300);
+}
+
+.account-link.active {
+  background-color: var(--blue-50);
+  border-color: var(--blue-600);
+  color: var(--blue-700);
+}
+
+.account-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Phones: logo and log out on the first row, the tabs on the second. */
@@ -574,8 +605,9 @@ a {
     background-color: var(--blue-50);
   }
 
-  .user-name {
-    display: inline;
+  .account-link {
+    max-width: 220px;
+    min-height: 40px;
   }
 }
 
@@ -1274,15 +1306,18 @@ a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 40px;
+  min-height: 44px;
   margin-top: 12px;
   padding: 0 14px;
   border: 1px solid var(--gray-200);
   border-radius: 999px;
+  background-color: transparent;
   color: var(--gray-700);
+  font-family: inherit;
   font-size: 0.88rem;
   font-weight: 600;
   text-decoration: none;
+  cursor: pointer;
 }
 
 .event-edit:hover {
@@ -1397,6 +1432,105 @@ a {
 }
 
 /* ---------------------------------------------------------------------------
+   Profile page (US-02, FR-3, FR-4, NFR-4)
+   ------------------------------------------------------------------------- */
+.profile-email {
+  margin: 0 0 14px;
+  color: var(--gray-600);
+  font-size: 0.95rem;
+}
+
+.switch-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.switch-title {
+  margin-bottom: 4px;
+}
+
+.switch-desc {
+  margin: 0;
+  font-size: 0.93rem;
+}
+
+.switch-control {
+  position: relative;
+  flex-shrink: 0;
+  width: 52px;
+  height: 30px;
+  margin-top: 2px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background-color: var(--gray-300);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.switch-control.switch-on {
+  background-color: var(--blue-600);
+}
+
+.switch-control:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background-color: #ffffff;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 25%);
+  transition: transform 0.15s;
+}
+
+.switch-control.switch-on .switch-thumb {
+  transform: translateX(22px);
+}
+
+.sms-phone-form {
+  margin-top: 14px;
+}
+
+.saved-phone-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--gray-200);
+  border-radius: var(--radius-sm);
+  background-color: var(--gray-50);
+}
+
+.saved-phone-label {
+  display: block;
+  color: var(--gray-500);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.saved-phone-value {
+  font-size: 1rem;
+  color: var(--gray-900);
+}
+
+.profile-privacy {
+  margin: 12px 0 0;
+  color: var(--gray-500);
+  font-size: 0.86rem;
+}
+
+/* ---------------------------------------------------------------------------
    What changed, event details and change history (US-08, US-12, FR-16, FR-20)
    ------------------------------------------------------------------------- */
 .event-title-link {
@@ -1453,6 +1587,11 @@ a {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.event-card-actions .form-error {
+  flex-basis: 100%;
+  margin-bottom: 0;
 }
 
 .event-description {
