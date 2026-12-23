@@ -57,6 +57,8 @@ class AuthService:
         self._db.add(user)
         self._db.commit()
         self._db.refresh(user)
+        # Failures from before the account existed were not its owner's.
+        self._limiter.reset(self._login_key(email))
         return user
 
     # ---- login (SD-1) ---------------------------------------------------
@@ -64,7 +66,7 @@ class AuthService:
     def authenticate(self, email: str, password: str) -> str:
         """Return a JWT for valid credentials; enforce the 5-in-15-min lock."""
         email = self._normalize_email(email)
-        key = f"login:{email}"
+        key = self._login_key(email)
 
         if self._limiter.is_blocked(key):
             raise LoginLocked("Too many failed attempts. Try again in 15 minutes.")
@@ -112,6 +114,10 @@ class AuthService:
     @staticmethod
     def _normalize_email(email: str) -> str:
         return email.strip().lower()
+
+    @staticmethod
+    def _login_key(email: str) -> str:
+        return f"login:{email}"
 
     @classmethod
     def _check_password_policy(cls, password: str) -> None:
