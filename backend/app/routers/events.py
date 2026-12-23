@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.dependencies import current_user, get_event_service, get_ics_builder
 from app.models import Event, EventStatus, User
-from app.schemas import CancelIn, EventDetailOut, EventIn, EventOut, EventPatchIn
+from app.schemas import CancelIn, EventDetailOut, EventIn, EventOut, EventPatchIn, RowId
 from app.services.event_service import (
     EventClosed,
     EventDraft,
@@ -41,7 +41,7 @@ def detail(events: EventService, user: User, event: Event) -> EventDetailOut:
     status_code=status.HTTP_201_CREATED,
 )
 def create_event(
-    group_id: int,
+    group_id: RowId,
     body: EventIn,
     user: User = Depends(current_user),
     events: EventService = Depends(get_event_service),
@@ -55,7 +55,7 @@ def create_event(
 
 @router.get("/groups/{group_id}/events.ics", response_class=Response)
 def download_group_ics(
-    group_id: int,
+    group_id: RowId,
     user: User = Depends(current_user),
     events: EventService = Depends(get_event_service),
     ics: IcsBuilder = Depends(get_ics_builder),
@@ -75,7 +75,7 @@ def download_group_ics(
 @router.get("/events", response_model=list[EventOut])
 def list_my_events(
     period: Period = Period.WEEK,
-    group_id: int | None = None,
+    group_id: RowId | None = None,
     user: User = Depends(current_user),
     events: EventService = Depends(get_event_service),
 ) -> list[EventOut]:
@@ -95,7 +95,7 @@ def list_my_events(
 # Must stay above /events/{event_id}, which also matches "/events/5.ics".
 @router.get("/events/{event_id}.ics", response_class=Response)
 def download_ics(
-    event_id: int,
+    event_id: RowId,
     user: User = Depends(current_user),
     events: EventService = Depends(get_event_service),
     ics: IcsBuilder = Depends(get_ics_builder),
@@ -116,7 +116,7 @@ def download_ics(
 
 @router.get("/events/{event_id}", response_model=EventDetailOut)
 def get_event(
-    event_id: int,
+    event_id: RowId,
     user: User = Depends(current_user),
     events: EventService = Depends(get_event_service),
 ) -> EventDetailOut:
@@ -129,7 +129,7 @@ def get_event(
 
 @router.patch("/events/{event_id}", response_model=EventDetailOut)
 def edit_event(
-    event_id: int,
+    event_id: RowId,
     body: EventPatchIn,
     user: User = Depends(current_user),
     events: EventService = Depends(get_event_service),
@@ -145,7 +145,7 @@ def edit_event(
 
 @router.post("/events/{event_id}/cancel", response_model=EventDetailOut)
 def cancel_event(
-    event_id: int,
+    event_id: RowId,
     body: CancelIn | None = None,
     user: User = Depends(current_user),
     events: EventService = Depends(get_event_service),

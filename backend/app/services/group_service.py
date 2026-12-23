@@ -1,6 +1,7 @@
 """GroupService: create, join, read, manage and leave groups (SDD CD-2; FR-5 to FR-10)."""
 
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import Group, Membership, Role, User, new_invite_token, new_passcode
@@ -53,7 +54,9 @@ class GroupService:
     ) -> Membership:
         """FR-7: 5 wrong codes in 15 minutes lock joining for this user.
 
-        Joining a group the user is already in returns the existing membership.
+        A successful join does not clear earlier failures: otherwise a passcode
+        the user knows would allow endless guesses at others. Joining a group
+        the user is already in returns the existing membership.
         """
         key = f"join:{user.id}"
         if self._limiter.is_blocked(key):
@@ -71,10 +74,21 @@ class GroupService:
 
         membership = self._find_membership(user.id, group.id)
         if membership is None:
-            membership = Membership(user=user, group=group, role=Role.MEMBER)
-            self._db.add(membership)
+            membership = self._add_member(user, group)
+            if membership is None:
+                raise JoinCodeNotFound(missing)
+        return membership
+
+    def _add_member(self, user: User, group: Group) -> Membership | None:
+        """None if the group was deleted in the meantime."""
+        user_id, group_id = user.id, group.id
+        membership = Membership(user=user, group=group, role=Role.MEMBER)
+        self._db.add(membership)
+        try:
             self._db.commit()
-        self._limiter.reset(key)
+        except IntegrityError:  # another request joined, or deleted the group, first
+            self._db.rollback()
+            return self._find_membership(user_id, group_id)
         return membership
 
     def list_for(self, user: User) -> list[Membership]:
@@ -118,6 +132,7 @@ class GroupService:
         if target is None:
             raise MemberNotFound("Member not found")
         if role == Role.MEMBER:
+            self._lock(group_id)
             self.ensure_other_organizer(target)
         target.role = role
         self._db.commit()
@@ -157,6 +172,7 @@ class GroupService:
         the group's only member takes the group with them.
         """
         membership = self.get_for(user, group_id)
+        self._lock(group_id)
         if self._is_only_member(membership):
             self._db.delete(membership.group)
         else:
@@ -188,6 +204,7 @@ class GroupService:
         """
         solo_groups, blocked = [], []
         for membership in self.list_for(user):
+            self._lock(membership.group_id)
             if self._is_only_member(membership):
                 solo_groups.append(membership.group)
                 continue
@@ -202,6 +219,12 @@ class GroupService:
             )
         for group in solo_groups:
             self._db.delete(group)
+
+    def _lock(self, group_id: int) -> None:
+        """Hold the database's write lock until this transaction ends, so two
+        organizers who leave at the same moment cannot both see the other one.
+        SQLite takes the lock at the first write, even one that changes nothing."""
+        self._db.execute(update(Group).where(Group.id == group_id).values(id=group_id))
 
     def _is_only_member(self, membership: Membership) -> bool:
         other = self._db.scalar(

@@ -2,7 +2,9 @@
 
 from datetime import timedelta
 
-from app.models import User
+import pytest
+
+from app.models import AuthAttempt, User
 
 SIGNUP = {"name": "Ayse", "email": "ayse@uni.edu", "password": "secret123"}
 OTHER_SIGNUP = {"name": "Mehmet", "email": "mehmet@uni.edu", "password": "secret456"}
@@ -223,3 +225,20 @@ def test_failed_logins_before_signup_do_not_lock_the_new_account(client):
     signup_token(client)
     body = {"email": SIGNUP["email"], "password": SIGNUP["password"]}
     assert client.post("/auth/login", json=body).status_code == 200
+
+
+@pytest.mark.parametrize("name", ["", "   "])
+def test_name_cannot_be_blank(client, name):
+    assert client.post("/auth/signup", json={**SIGNUP, "name": name}).status_code == 422
+    headers = auth_header(signup_token(client))
+    assert client.patch("/auth/me", json={"name": name}, headers=headers).status_code == 422
+
+
+def test_deleting_an_account_deletes_its_login_attempts(client, db):
+    headers = auth_header(signup_token(client))
+    client.post("/auth/login", json={"email": SIGNUP["email"], "password": "wrong123"})
+    assert db.query(AuthAttempt).count() == 1
+
+    client.delete("/auth/me", headers=headers)
+
+    assert db.query(AuthAttempt).count() == 0

@@ -5,7 +5,15 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.dependencies import current_user, get_group_service
 from app.models import User
-from app.schemas import GroupIn, GroupOut, JoinIn, MemberOut, MembershipIn, RoleIn
+from app.schemas import (
+    GroupIn,
+    GroupOut,
+    JoinIn,
+    MemberOut,
+    MembershipIn,
+    RoleIn,
+    RowId,
+)
 from app.services.group_service import (
     GroupNotFound,
     GroupService,
@@ -62,7 +70,7 @@ def list_groups(
 
 @router.get("/{group_id}", response_model=GroupOut)
 def get_group(
-    group_id: int,
+    group_id: RowId,
     user: User = Depends(current_user),
     groups: GroupService = Depends(get_group_service),
 ) -> GroupOut:
@@ -75,7 +83,7 @@ def get_group(
 
 @router.post("/{group_id}/passcode", response_model=GroupOut)
 def regenerate_passcode(
-    group_id: int,
+    group_id: RowId,
     user: User = Depends(current_user),
     groups: GroupService = Depends(get_group_service),
 ) -> GroupOut:
@@ -87,7 +95,7 @@ def regenerate_passcode(
 
 @router.get("/{group_id}/members", response_model=list[MemberOut])
 def list_members(
-    group_id: int,
+    group_id: RowId,
     user: User = Depends(current_user),
     groups: GroupService = Depends(get_group_service),
 ) -> list[MemberOut]:
@@ -99,8 +107,8 @@ def list_members(
 
 @router.patch("/{group_id}/members/{user_id}", response_model=MemberOut)
 def set_member_role(
-    group_id: int,
-    user_id: int,
+    group_id: RowId,
+    user_id: RowId,
     body: RoleIn,
     user: User = Depends(current_user),
     groups: GroupService = Depends(get_group_service),
@@ -114,7 +122,7 @@ def set_member_role(
 
 @router.patch("/{group_id}/membership", response_model=GroupOut)
 def update_my_membership(
-    group_id: int,
+    group_id: RowId,
     body: MembershipIn,
     user: User = Depends(current_user),
     groups: GroupService = Depends(get_group_service),
@@ -130,7 +138,7 @@ def update_my_membership(
 
 @router.delete("/{group_id}/membership", status_code=status.HTTP_204_NO_CONTENT)
 def leave_group(
-    group_id: int,
+    group_id: RowId,
     user: User = Depends(current_user),
     groups: GroupService = Depends(get_group_service),
 ) -> Response:
