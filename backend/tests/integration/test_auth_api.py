@@ -1,10 +1,20 @@
 """API tests for the /auth endpoints, through real HTTP requests."""
 
+from datetime import timedelta
+
+from app.models import User
+
 SIGNUP = {"name": "Ayse", "email": "ayse@uni.edu", "password": "secret123"}
+OTHER_SIGNUP = {"name": "Mehmet", "email": "mehmet@uni.edu", "password": "secret456"}
 
 
 def signup_token(client) -> str:
     return client.post("/auth/signup", json=SIGNUP).json()["access_token"]
+
+
+def login_token(client, account: dict) -> str:
+    body = {"email": account["email"], "password": account["password"]}
+    return client.post("/auth/login", json=body).json()["access_token"]
 
 
 def auth_header(token: str) -> dict:
@@ -161,3 +171,44 @@ def test_login_with_password_over_72_bytes_returns_401(client):
     client.post("/auth/signup", json=SIGNUP)
     response = client.post("/auth/login", json={"email": SIGNUP["email"], "password": "a1" * 50})
     assert response.status_code == 401
+
+
+def test_signup_token_works_immediately(client):
+    token = signup_token(client)
+    assert client.get("/auth/me", headers=auth_header(token)).status_code == 200
+
+
+def test_deleted_users_token_does_not_open_account_that_reuses_the_id(client):
+    # BUG-05: SQLite gives the id of the deleted last user to the next sign-up.
+    old = auth_header(signup_token(client))
+    old_id = client.get("/auth/me", headers=old).json()["id"]
+    assert client.delete("/auth/me", headers=old).status_code == 204
+
+    new = auth_header(client.post("/auth/signup", json=OTHER_SIGNUP).json()["access_token"])
+    me = client.get("/auth/me", headers=new)
+    assert me.status_code == 200
+    assert me.json()["id"] == old_id
+    assert me.json()["email"] == OTHER_SIGNUP["email"]
+
+    assert client.get("/auth/me", headers=old).status_code == 401
+
+
+def test_deleted_users_token_is_rejected_when_id_is_reused_in_the_same_second(client, db):
+    # BUG-05: "iat" has whole seconds only, so it cannot tell these accounts apart.
+    signup_token(client)
+    first = db.query(User).one()
+    old_id, old_created_at = first.id, first.created_at.replace(microsecond=0)
+    first.created_at = old_created_at
+    db.commit()
+    old = auth_header(login_token(client, SIGNUP))
+    assert client.delete("/auth/me", headers=old).status_code == 204
+
+    client.post("/auth/signup", json=OTHER_SIGNUP)
+    second = db.query(User).one()
+    second.created_at = old_created_at + timedelta(microseconds=1)
+    db.commit()
+    assert second.id == old_id
+
+    assert client.get("/auth/me", headers=old).status_code == 401
+    new = auth_header(login_token(client, OTHER_SIGNUP))
+    assert client.get("/auth/me", headers=new).status_code == 200

@@ -80,7 +80,7 @@ class AuthService:
         return self.issue_token(user)
 
     def issue_token(self, user: User) -> str:
-        return self._tokens.create(user.id)
+        return self._tokens.create(user.id, user.created_at)
 
     # ---- profile & account ---------------------------------------------
 
