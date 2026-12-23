@@ -92,6 +92,7 @@ def test_successful_login_resets_failure_counter(db):
     limiter.is_blocked.return_value = False
     service = AuthService(db, PasswordHasher(), TokenService(SECRET), limiter)
     service.register("Ayse", "ayse@uni.edu", "secret123")
+    limiter.reset_mock()  # signing up resets the counter too
 
     service.authenticate("ayse@uni.edu", "secret123")
 
