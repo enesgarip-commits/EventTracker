@@ -5,6 +5,7 @@ from itertools import pairwise
 
 import pytest
 from sqlalchemy import select
+from icalendar import Calendar
 
 from app.models import DeliveryLog, EventChange, Membership, NotificationJob, User
 
@@ -69,6 +70,7 @@ def parse(value: str) -> datetime:
         ("post", "/groups/1/events"),
         ("get", "/events"),
         ("get", "/events/1"),
+        ("get", "/events/1.ics"),
         ("patch", "/events/1"),
         ("post", "/events/1/cancel"),
     ],
@@ -227,6 +229,47 @@ def test_member_reads_event_with_history(client, ayse, mehmet, practice):
 def test_non_member_cannot_read_event(client, practice):
     zeynep = signup(client, "zeynep@uni.edu")
     response = client.get(f"/events/{practice['id']}", headers=zeynep)
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Event not found"}
+
+
+# ---------------- GET /events/{id}.ics ----------------
+
+
+def test_member_downloads_calendar_file(client, mehmet, practice):
+    response = client.get(f"/events/{practice['id']}.ics", headers=mehmet)
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "text/calendar; charset=utf-8; method=REQUEST"
+    assert (
+        response.headers["content-disposition"]
+        == f'attachment; filename="event-{practice["id"]}.ics"'
+    )
+    calendar = Calendar.from_ical(response.content)
+    [entry] = calendar.events
+    assert calendar["METHOD"] == "REQUEST"
+    assert entry["UID"] == practice["uid"]
+    assert entry.start == parse(practice["start_at"])
+
+
+def test_canceled_event_downloads_as_cancel(client, ayse, mehmet, practice):
+    client.post(f"/events/{practice['id']}/cancel", headers=ayse)
+
+    response = client.get(f"/events/{practice['id']}.ics", headers=mehmet)
+
+    assert response.status_code == 200
+    assert "method=CANCEL" in response.headers["content-type"]
+    calendar = Calendar.from_ical(response.content)
+    [entry] = calendar.events
+    assert calendar["METHOD"] == "CANCEL"
+    assert entry["UID"] == practice["uid"]
+    assert entry["SEQUENCE"] == 1
+
+
+def test_non_member_cannot_download_calendar_file(client, practice):
+    zeynep = signup(client, "zeynep@uni.edu")
+    response = client.get(f"/events/{practice['id']}.ics", headers=zeynep)
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Event not found"}

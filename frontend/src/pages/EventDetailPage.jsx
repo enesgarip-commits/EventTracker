@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { getEventRequest } from '../api/client';
+import AddToCalendarButton from '../components/AddToCalendarButton';
 import AppHeader from '../components/AppHeader';
 import StatusBadge from '../components/StatusBadge';
 import {
@@ -86,12 +87,15 @@ export default function EventDetailPage() {
       <AppHeader
         title="Event details"
         actions={
-          event.can_edit && (
-            <Link to={`/events/${event.id}/edit`} className="btn-primary">
-              <PencilIcon size={16} />
-              Edit or cancel
-            </Link>
-          )
+          <div className="event-card-actions">
+            {event.can_edit && (
+              <Link to={`/events/${event.id}/edit`} className="btn-primary">
+                <PencilIcon size={16} />
+                Edit or cancel
+              </Link>
+            )}
+            <AddToCalendarButton eventId={event.id} className="btn-secondary" />
+          </div>
         }
       />
 
