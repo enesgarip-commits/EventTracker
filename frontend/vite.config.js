@@ -6,6 +6,8 @@ export default defineConfig({
   server: {
     host: true,
     port: 5173,
+    // Other devices may use the computer's name, such as http://my-laptop.local
+    allowedHosts: ['.local'],
     proxy: {
       '/api': {
         // The end-to-end tests run their own backend on another port.
