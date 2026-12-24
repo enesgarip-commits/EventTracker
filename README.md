@@ -63,6 +63,7 @@ Open http://localhost:5173. Vite forwards every `/api` request to the backend on
 - **Windows:** the first time, Windows Defender Firewall asks whether Node.js may communicate on networks. Allow **Private networks**. If you clicked Cancel, allow Node.js under *Windows Security → Firewall & network protection → Allow an app through firewall*.
 - **macOS:** allow incoming connections for `node` if asked.
 - The network must be marked Private (Windows) and must not isolate clients. Campus and guest Wi-Fi often block devices from reaching each other; a phone hotspot works instead.
+- **A shorter address:** `npm run dev -- --port 80` makes the app open at `http://<computer name>.local`, without a port. Most devices find the name on their own. If one does not, use the Network address.
 - Invite links use the address the organizer opened the app with, so share them from the Network address, not from `localhost`.
 
 ## Turn on real emails
